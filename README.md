@@ -1,0 +1,62 @@
+# MMS constraints to PLEXOS
+
+Picks the most-binding system-normal NEM constraints from MMS (via NEOpoint), and writes PLEXOS import files for them: constraint memberships, properties and a Month x half-hour RHS profile. Constraint names get `_MMS` on the end (e.g. `S>NIL_MHNW1_MHNW2_MMS`) so they never clash with constraints already in the model. New (future) projects with no DUID borrow the factors of a nearby "proxy" DUID.
+
+## Setup
+- Global `python` with pandas, requests and truststore (`python -m pip install -r requirements.txt`), run from this folder. `truststore` makes Python trust the Windows certificate store, which is what lets HTTPS to NEOpoint verify on the company network (Netskope).
+- NEOpoint key: set the `NEOPOINT_API_KEY` environment variable, or put the key on one line in `neopoint_key.txt` in this folder. The file is in `.gitignore`; never commit it.
+- `resources\` needs `renewmap_projects.csv` and `openelectricity_facilities_flat.csv` (only for the new-project steps).
+- Close the mapping workbook in Excel before running scripts.
+
+## Static data sources (need manual refreshing)
+These files are copies, not live feeds. Nothing updates them automatically, so check them before a new run.
+
+| File | Where it comes from | When and how to refresh |
+|---|---|---|
+| `DUID PLEXOS mapping with BESS.xlsx` | Hand-maintained mapping of DUID to PLEXOS object and category (plus `proxy_DUID`, `latitude`, `longitude` for new projects) | Append every new object added to the PLEXOS model (existing, new or battery). It is never regenerated, so a missing row shows up as `unmapped DUID` / `CP with no DUID`. |
+| `resources\renewmap_projects.csv` | Renewmap project list, exported by the NEM mapping project (repo `Akaysha-Energy/NEM-mapping`) as `output\renewmap_projects.csv`. The mapping project pulls it from the Renewmap API (`api.renewmap.com.au`) on each build. | Rebuild or refresh the mapping project (`python build_map.py --refresh-only`), then copy the CSV into `resources\`. Needed when new projects appear or project locations change (step 4a). The Renewmap API key expires every 6 months (current key: May 2027). |
+| `resources\openelectricity_facilities_flat.csv` | OpenElectricity facilities (operating and commissioning units, with DUIDs), pulled from the OpenElectricity API (`api.openelectricity.org.au/v4/facilities/`) by the same NEM mapping project into `data\openelectricity_facilities_flat.csv` | Same refresh as above, then copy the CSV into `resources\`. Needed for proxy DUID suggestions (step 4b). |
+
+After refreshing either CSV, rerun steps 4a and 4b; your earlier edits in `new_projects_located.csv` and existing `proxy_DUID` entries are kept.
+
+Everything else (MMS constraint data, RHS and LHS history) is pulled from NEOpoint, and some downloads are cached in `cache\` (e.g. `cache\constraint_data\`). Delete the relevant cache folder to force a re-download.
+
+## Run order
+1. `step1_find_constraints.py` ranks constraints and writes `constraint_shortlist.csv`. Edit the `include` column (y = build it). Reruns keep your edits and save a dated copy in `shortlist_history\`. The first run takes about 10 minutes.
+2. New projects (only when the workbook's project list changes):
+   `step4a_locate_projects.py` gives `new_projects_located.csv`. Check each row, set `confirmed` (y, or n to ignore), or type the right Renewmap name in `renewmap_name`.
+   `step4b_suggest_proxy_duids.py` gives `proxy_suggestions.csv`. Copy the proxies you accept into the workbook's `proxy_DUID` column. Type `0` where there is no suitable proxy. Existing proxies are skipped on reruns.
+3. `step3_build_plexos.py` builds everything into a new folder `outputs\build\<date_time>\` (nothing is ever overwritten).
+`step2_test_rhs_methods.py` is only for revisiting the RHS pooling method and statistic (currently `roll3_hh1`, median; `RHS_STAT` in step3 also accepts `"pNN"`, e.g. `"p75"`). It scores every pooling method (`roll3_hh1`, `month_hh`, `season_hh`, `month_4h`) at P10, P25, P40, P50, P60, P75 and P90, plus the `month_hh` mean as a baseline. The profile limit is a percentile of the pooled RHS values, so a higher P gives a higher limit. Two scores pull in opposite directions:
+   - **flow-cut hours** (hours per year the actual flow was above the limit the profile would set, so the model would cut a real flow: over-constraining). It respects the constraint sense (`<=`, `>=`, `=`). Higher P lowers it.
+   - **loose-binding hours** (hours per year the constraint really bound but the profile limit is looser than the real RHS, so the model allows more flow than the real market did: under-constraining). Higher P raises it. `flow_cut_mwh` and `loose_binding_mwh` give the sizes, `bound_but_off_hours` counts hours the profile says "off" while the constraint really bound, and `binding_ratio` compares how often the profile and reality bind (about 1 is good).
+
+   Read `outputs\rhs_method_test\percentile_tradeoff.png` (x = total loose-binding hours, y = total flow-cut hours, one line per pooling method): pick P near the knee of the curve, not simply where flow-cut is lowest. `percentile_tradeoff.csv` has the numbers, `scores_summary.csv` has medians and totals across constraints, and `best_percentile_by_constraint.csv` is informative only (choosing P per constraint would overfit one year of data). Actual flow is downloaded once into `cache\constraint_data\`. Previous outputs are kept in `outputs\rhs_method_test\previous\`.
+
+## Outputs (in the build folder)
+- `PLEXOS_Memberships.csv`, `PLEXOS_Properties.csv`: import into PLEXOS. Properties point at the data file `AE Constraint RHS`.
+- `PLEXOS_RHS.csv`: the data file. Pattern format is `M1, P1` (with a space), as PLEXOS accepts.
+- `build_summary.csv`: terms built and `built_factor_share` per constraint (below 0.9 means part of the equation is missing).
+- `issues.csv`: things to look at. `issues_ignored.csv`: issues hidden by `issues_ignore.csv`. `run_info.txt`, `inputs_used\`: what produced this run.
+Rows for new projects have memo ending `proxy`.
+
+## Reviewing new-project proxies (important)
+The scripts do not know whether a PLEXOS object is scheduled or which line it is on.
+- A **non-scheduled** object must not get a `proxy_DUID` and must not pick up NEMDE constraints.
+- The nearest DUID can be on a different line from a farther one. Check `second_duid` and the network before accepting.
+- Proxies suggested are always scheduled or semi-scheduled in MMS. A proxy in no built constraint is fine; it is used if the constraint list changes.
+
+## Fixing common issues
+- `unmapped DUID` / `CP with no DUID`: add the DUID to the workbook (`DUID`, `PLEXOS_Object`, `Category`).
+- Known and accepted issues: add a row to `issues_ignore.csv` (columns `issue, term_id, GENCONID, reason`; a blank cell matches anything). They then show only in `issues_ignored.csv`.
+- Interconnector name differs in PLEXOS: add it to `IC_NAME_MAP` in `step3_build_plexos.py`. Line categories are in `PLEXOS_LINE_CATEGORY` (NSW1-SA1 is Project EnergyConnect).
+- Wrong project location: fix `latitude`/`longitude` in the workbook, or `renewmap_name` in `new_projects_located.csv`.
+- `proxy DUID not in MMS dudetailsummary`: typo in `proxy_DUID`.
+- `RHS history covers few months` (also printed as a WARNING at the end of a build): the constraint has RHS data in fewer than 6 of 12 months (`MIN_MONTHS_WITH_RHS` in step3). Its other months are copied from the nearest month with data, so they are a guess. Check it is still in use (it may be temporary or replaced by another constraint); if not, set `include` to n in `constraint_shortlist.csv`.
+
+## Decisions
+- Window: last 12 months. Rank by binding hours; top 50 pre-ticked; Sub-equations and unit-specific, FCAS, test and rate-of-change constraints excluded.
+- RHS: median of `roll3_hh1` pooling, 576 cells per constraint; "no limit" values kept (about 10,000 MW), no cap.
+- Batteries are one PLEXOS object: Load coefficient = minus Generation coefficient. Scheduled loads (pumps) get `Pump Load Coefficient`.
+- New projects: proxy = nearest scheduled station within 25 km, reviewed by hand; location from Renewmap or the workbook.
+- Old notebook and the old RHS CSV are in `old\`.

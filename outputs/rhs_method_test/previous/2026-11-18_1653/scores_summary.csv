@@ -1,0 +1,6 @@
+method,flow_cut_hours,flow_cut_swamped_hours,bound_but_off_hours,mae,bias,mae_binding,p10_gap,roughness,cells_filled,no_limit_share,n_lowest_flow_cut,n_lowest_mae,n_lowest_mae_binding,n_constraints
+month_4h_median,114.66,0.0,0.0,29.31,-0.3,31.64,16.45,8.39,0.0,0.0,10,0,1,46
+month_hh_mean,120.19,0.0,0.0,27.56,-0.03,34.14,22.38,10.99,0.0,0.0,12,16,6,46
+month_hh_median,126.97,0.0,0.0,28.29,-0.63,27.31,14.89,9.87,0.0,0.0,3,7,18,46
+roll3_hh1_median,107.26,0.0,0.0,28.45,-0.33,29.17,15.08,5.56,0.0,0.0,17,16,11,46
+season_hh_median,111.31,0.0,0.0,28.73,-0.66,30.27,13.76,5.48,0.0,0.0,4,7,10,46

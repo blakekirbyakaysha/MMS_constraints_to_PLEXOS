@@ -1,0 +1,6 @@
+method,mae,bias,mae_binding,p10_gap,roughness,cells_filled,no_limit_share,n_lowest_mae,n_lowest_mae_binding,n_constraints
+month_4h_median,35.99,-0.23,32.64,15.47,7.56,0.0,0.0,0,2,47
+month_hh_mean,34.49,-0.03,37.79,26.53,13.57,0.0,0.0,13,6,47
+month_hh_median,34.84,-0.52,29.16,14.07,10.95,0.0,0.0,8,15,47
+roll3_hh1_median,35.48,-0.53,32.41,14.0,5.76,0.0,0.0,19,17,47
+season_hh_median,35.97,-0.79,32.54,12.73,5.58,0.0,0.0,7,7,47

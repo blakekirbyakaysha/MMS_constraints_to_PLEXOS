@@ -1,0 +1,73 @@
+plexos_object,category,renewmap_name,match_1_name,match_1_score,match_2_name,match_2_score,match_3_name,match_3_score,latitude,longitude,location_source,confirmed,gen_class,comment
+Ardandra Solar Farm,Solar QLD,Ardandra Solar Farm,Ardandra Solar Farm,1,Aramara Solar Farm,0.67,Daydream Solar Farm,0.62,-26.6200544,149.8095852,renewmap,y,,
+Baroota Pumped Hydro Project,Hydro SA,Baroota Pumped Hydro Project,Baroota Pumped Hydro Project,1,Kanmantoo Pumped Hydro,0.38,Middleback Ranges Pumped Hydro,0.33,-32.91394486,138.0811843,renewmap,y,,
+Bell Bay Wind Farm,Wind TAS,Bell Bay Wind Farm,Bell Bay Wind Farm,1,Hellyer Wind Farm,0.53,Cellars Hill Wind Farm,0.4,-41.05253424,146.9107778,renewmap,y,,
+Blind Creek Solar Farm,Solar NSW,Blind Creek Solar Farm,Blind Creek Solar Farm,1,Sandy Creek Solar Farm,0.73,Spring Creek Solar Farm,0.7,-35.18325668,149.4716393,renewmap,y,,
+Boulder Creek Wind Farm - Stage 1,Wind QLD,Boulder Creek Wind Farm (Stage 1),Boulder Creek Wind Farm (Stage 2),1,Boulder Creek Wind Farm (Stage 1),1,Bottle Tree Energy Park,0.67,-23.66721954,150.2963985,renewmap,y,,
+CNUNDAWF1,Wind SA,Canunda Wind Farm,Canunda Wind Farm,0.8,Barunga Wind Farm,0.4,Nonowie Wind Farm,0.4,-37.68598463,140.3513074,manual,n,Non-Scheduled,Non-scheduled
+Carmodys Hill Wind Farm,Wind SA,Carmodys Hill Wind Farm,Carmodys Hill Wind Farm,1,Collaby Hill Wind Farm,0.64,Barn Hill Wind Farm,0.64,-33.33962439,138.4910015,renewmap,y,,
+Coppabella Wind Farm,Wind NSW,Coppabella Wind Farm,Coppabella Wind Farm,1,Crookwell 3 Wind Farm,0.53,Crookwell Wind Farm,0.53,-34.74792613,148.5287331,renewmap,y,,
+Delburn Wind Farm,Wind VIC,Delburn Wind Farm,Delburn Wind Farm,1,Hepburn Wind Project,0.71,Alberton Wind Farm,0.53,-38.30548887,146.2684018,renewmap,y,,
+Derby Solar Project,Solar VIC,Derby Solar Farm,Derby Solar Farm,1,Laceby Solar Farm,0.55,Muskerry Solar Power Station,0.46,-36.63845734,144.0154968,renewmap,y,,
+Dugald River Solar Farm,Solar QLD,Dugald River (Mica Creek) Solar Farm,Susan River Solar Farm,0.7,Dugald River (Mica Creek) Solar Farm,0.69,Ronalds Ridge Solar Power Station,0.56,-25.41933109,152.7416871,renewmap,,Semi-Scheduled,
+Dunblane Solar Farm,Solar QLD,Dunblane Solar Farm,Dunblane Solar Farm,1,Bungaban Solar Farm,0.62,Dunmore Solar Farm,0.53,-23.53878903,145.2731763,renewmap,y,,
+Forest Glen Solar Farm,Solar NSW,Forest Glen Solar Farm,Forest Glen Solar Farm,1,Ilford Green Energy Hub (Solar),0.61,Forbes Solar Farm,0.59,-32.26759667,148.4810044,renewmap,y,,
+Frasers Solar Farm,Solar VIC,Frasers Solar Farm,Frasers Solar Farm,1,Lancaster Solar Farm,0.5,Maffra Solar Farm,0.46,-38.08227886,146.5972312,renewmap,y,,
+Fulham Solar Farm,Solar VIC,Fulham Solar Farm,Fulham Solar Farm,1,Boulka Park Solar Farm,0.5,Charam Solar Farm,0.5,-38.11568246,146.9649158,renewmap,y,,
+Gouldburn River Solar Farm,Solar NSW,Goulburn River Solar Farm,Goulburn River Solar Farm,0.97,Bogan River Solar Farm,0.62,Hunter River Solar Farm,0.59,-32.28172327,150.1005464,renewmap,y,,
+Horsham Solar Farm,Solar VIC,SEC Renewable Energy Park - Horsham,SEC Renewable Energy Park - Horsham,0.5,Goorambat Solar Farm,0.5,Charam Solar Farm,0.46,-36.71725963,142.2597901,renewmap_name,y,,Correct match is SEC Renewable Energy Park - Horsham
+KIAMSF2,Solar VIC,Kiamal Solar Farm (Stage 2),Kiamal Solar Farm (Stage 2),0.67,Kiamal Solar Farm (Stage 1),0.67,Birkins Solar Farm,0.46,-35.03736042,142.3323578,renewmap,y,,
+Lakeland Solar,Solar QLD,Lakeland Solar and Storage Project (Solar),Lakeland Solar and Storage Project (Solar),1,Hopeland Solar Farm,0.62,Raglan Solar Farm,0.57,-15.80050085,144.797163,manual,n,,Non-scheduled
+Lotus Creek Wind Farm,Wind QLD,Lotus Creek Wind Farm,Lotus Creek Wind Farm,1,North Creek Wind Farm,0.73,Moah Creek Wind Farm,0.67,-22.35267071,149.2604105,renewmap,y,,
+MANNSF1,Solar SA,Mannum-Adelaide Pumping Station No.2,Mannum Solar Farm,0.67,Mannum Solar Farm Stage 2,0.67,Mannum Solar Farm Stage 1,0.67,-34.92123074,139.2670882,renewmap,n,,
+MLSP1,Solar NSW,Mugga Lane Solar Farm,Mavis Solar Farm,0.44,Suntop Solar Farm,0.4,Molong Solar Farm,0.4,-34.2214409,149.6407178,manual,n,,Non-scheduled
+Marulan Solar Farm,Solar NSW,Marulan Solar Farm,Marulan Solar Farm,1,Ulan Solar Farm,0.73,Mugga Lane Solar Farm,0.59,-34.71218126,149.9219905,renewmap,y,,
+Maryvale Solar Farm,Solar NSW,Maryvale Solar Farm,Maryvale Solar Farm,1,Armidale Solar Farm,0.62,Langley Vale Solar Farm,0.6,-32.4573717,148.9240399,renewmap,y,,
+Mount Hopeful Wind Farm,Wind QLD,Mount Hopeful Wind Farm,Mount Hopeful Wind Farm,1,Mount Fox Wind Farm,0.64,Mount Oweenee Wind Farm,0.62,-23.84563229,150.5627841,renewmap,y,,
+NUMURSF2,Solar VIC,Numurkah Solar Farm,Numurkah Solar Farm,0.67,Numurkah Project 2,0.67,Numurkah Project,0.67,-36.0462292,145.4527374,renewmap,y,Semi-Scheduled,
+PORTWF,Wind VIC,Portland Wind Farm,Boort Wind Farm,0.55,Chepstowe Wind Farm,0.4,Penshurst Wind Farm,0.4,-37.84146377,144.894874,manual,n,,"This is non-scheduled but large, maybe appear in constraints?"
+Palmer Wind Farm,Wind SA,Palmer Wind Farm,Palmer Wind Farm,1,Kulpara Wind Farm,0.46,Laslett Wind Farm,0.46,-34.85928896,139.107532,renewmap,y,,
+Quorn Park Solar Farm,Solar NSW,Quorn Park Solar Farm,Quorn Park Solar Farm,1,Morven Solar Farm,0.55,Quirindi 1B Solar Farm,0.53,-33.08066122,148.0924142,renewmap,y,Semi-Scheduled,
+Riverina Solar Farm,Solar NSW,Riverina Solar Farm,Riverina Solar Farm,1,Riverina Oils Solar Farm,0.76,Merino Solar Farm,0.57,-34.31017217,146.1080169,renewmap,y,,
+Swan Hill Solar Farm,Solar VIC,Swan Hill Solar Farm,Swan Hill Solar Farm,1,Nhill Solar Farm,0.71,Stawell Solar Farm,0.5,-35.34192473,143.517583,renewmap,y,,
+WAMBOW1,Wind QLD,Wambo Wind Farm (Stage 1),Wambo Wind Farm (Stage 2),0.91,Wambo Wind Farm (Stage 1),0.91,Wandoan Energy Hub (Wind),0.46,-26.62288235,151.2367161,renewmap,y,Semi-Scheduled,
+Wambo Wind Farm - Stage 2,Wind QLD,Wambo Wind Farm (Stage 2),Wambo Wind Farm (Stage 2),1,Wambo Wind Farm (Stage 1),1,Wandoan Energy Hub (Wind),0.5,-26.62288235,151.2367161,renewmap,y,Semi-Scheduled,
+Wyalong Solar Farm,Solar NSW,Wyalong Solar Farm,Wyalong Solar Farm,1,West Wyalong Solar Farm,0.74,Jemalong Solar Project,0.67,-33.88576226,147.314864,renewmap,y,Semi-Scheduled,
+Ardandra BESS,BESS QLD,Ardandra Solar Farm (BESS),Ardandra Solar Farm (BESS),1,Karara BESS,0.71,Aramara BESS,0.67,-26.62863864,149.8031124,renewmap,y,,
+Bellambi Heights BESS,BESS NSW,Bellambi Heights BESS - Stage 1,Bellambi Heights BESS - Stage 2,1,Bellambi Heights BESS - Stage 1,1,Wellington Solar Farm (BESS),0.46,-32.31927204,149.4755214,renewmap,y,,
+Bennetts Creek BESS,BESS VIC,Bennetts Creek BESS,Bennetts Creek BESS,1,Bennetts Creek BESS (Stage 2),1,Shady Creek Solar Farm (BESS),0.56,-38.259675,146.4249718,renewmap,y,,
+Blind Creek BESS,BESS NSW,Blind Creek Solar Farm (BESS),Blind Creek Solar Farm (BESS),1,Sandy Creek Solar Farm (BESS),0.73,Ridgey Creek BESS,0.7,-35.19532734,149.5038315,renewmap,y,,
+Bouldercombe BESS,BESS QLD,Bouldercombe BESS,Bouldercombe BESS (Stage 2),1,Bouldercombe BESS,1,Boulder Creek Wind Farm (BESS),0.72,-23.53483902,150.488996,renewmap,y,,
+Calala BESS,BESS NSW,Calala BESS,Calala BESS,1,Balala Wind Farm (BESS),0.83,Uralla Energy Hub,0.67,-31.14468738,150.9654483,renewmap,y,,
+Canberra Big Battery,BESS NSW,Williamsdale BESS,Nerriga BESS,0.63,Abercrombie Wind Farm (BESS),0.61,Berrigan BESS,0.6,-35.57491794,149.1315827,renewmap_name,y,Scheduled,This is Williamsdale BESS
+Deer Park BESS,BESS VIC,Deer Park BESS,Deer Park BESS,1,Dederang BESS,0.67,Derby Solar Farm (BESS),0.67,-37.77898396,144.7348129,renewmap,y,,
+Derby Solar Project  - BESS,BESS VIC,Derby Solar Farm (BESS),Derby Solar Farm (BESS),1,Deer Park BESS,0.67,Laceby Solar Farm (BESS),0.55,-36.64522709,144.0138092,renewmap,y,,
+Elaine BESS,BESS VIC,Elaine BESS,Elaine Solar Farm (BESS),1,Elaine BESS,1,Alpine Solar Farm (BESS),0.67,-37.73267452,144.0095431,renewmap_name,y,,Elaine BESS is the correct match
+Eraring Big Battery - Stage 2,BESS NSW,Eraring BESS 2,Eraring BESS 1,0.78,Eraring BESS 2,0.78,Eraring North BESS,0.67,-33.06730478,151.5113459,renewmap,y,Scheduled,
+Fulham Solar Farm - BESS,BESS VIC,Fulham Solar Farm (BESS),Fulham Solar Farm (BESS),1,Charam Solar Farm (BESS),0.5,Boulka Park Solar Farm (BESS),0.5,-38.11922132,146.9729741,renewmap,y,,
+Gnarwarre BESS,BESS VIC,Gnarwarre BESS,Gnarwarre BESS,1,Gannawarra BESS,0.74,Girgarre Solar Farm (BESS),0.71,-38.14757576,144.1287404,renewmap,y,,
+Golden Plains BESS,BESS VIC,Golden Plains BESS,Golden Plains BESS,1,Golden Plains GigaVault,0.72,Elaine Solar Farm (BESS),0.53,-37.97066635,143.7812181,renewmap,y,,
+Goulburn River BESS,BESS NSW,Goulburn River BESS,Goulburn River BESS,1,Goulburn River Solar Farm (BESS),1,Goulburn BESS,0.73,-32.29716569,150.1027679,renewmap,y,,
+Goyder,BESS SA,Goyder Battery (Stage 1),Goyder Battery (Stage 1),1,Goyder Battery (Stage 2),1,Goyder North Wind Farm Battery (Stage 1),0.67,-33.91984297,139.2245249,renewmap,y,,
+Griffith BESS,BESS NSW,Griffith BESS,Griffith BESS,1,Penrith HV BESS,0.44,Penrith MV BESS,0.44,-34.31935903,146.1089069,renewmap,y,,
+HPRG1EXP,BESS SA,Hornsdale Power Reserve,Harrogate BESS,0.47,Harrogate BESS (Stage 2),0.47,Pirie Solar Farm (BESS),0.46,-33.08588385,138.5184656,renewmap_name,y,Scheduled,Hornsdale Power Reserve
+Hallett BESS,BESS SA,Hallett BESS (Stage 1),Hallett BESS (Stage 2),1,Hallett BESS (Stage 1),1,Whyalla BESS,0.57,-33.34698408,138.7504158,renewmap,y,,
+Halys BESS,BESS QLD,Halys BESS,Halys BESS,1,Dalby Solar Project (BESS),0.6,Dalby Solar Farm (BESS),0.6,-26.77436542,151.7090875,renewmap,y,,
+Horsham Solar Farm - BESS,BESS VIC,SEC Renewable Energy Park - Horsham (BESS),Hexham Wind Farm (BESS),0.62,Goorambat BESS,0.5,SEC Renewable Energy Park - Horsham (BESS),0.5,-36.7231531,142.2498363,renewmap_name,y,,SEC Renewable Energy Park - Horsham (BESS)
+Kiamal Solar Farm Stage 2 - BESS,BESS VIC,Kiamal BESS,Kiamal BESS,1,Kiewa Valley BESS,0.56,Grahamvale BESS,0.5,-35.02933947,142.2979604,renewmap,y,,
+Kidston PHES,New PHES QLD,Kidston Pumped Hydro Storage Project,Kidston Pumped Hydro Storage Project,0.74,Broken River Pumped Hydro Project,0.33,Wivenhoe Power Station,0.3,-18.86791577,144.1559873,renewmap_name,y,Scheduled,Kidston Pumped Hydro Storage Project
+Limestone Coast North BESS,BESS SA,Limestone Coast Energy Park North,Limestone Coast Energy Park North,1,Limestone Coast Energy Park West,0.83,Dalrymple North BESS,0.5,-37.730792,140.8404331,renewmap,y,,
+Marulan BESS,BESS NSW,Marulan Solar Farm (BESS),Marulan Solar Farm (BESS),1,Ulan Solar Farm (BESS),0.73,Moruya BESS,0.62,-34.7071106,149.9192821,renewmap,y,,
+Maryvale Solar Farm - BESS,BESS NSW,Maryvale Solar Farm (BESS),Maryvale Solar Farm (BESS),1,Armidale BESS,0.62,Langley Vale Solar Farm (BESS),0.6,-32.45727817,148.915289,renewmap,y,,
+Pelican Point BESS,BESS SA,Pelican Point BESS,Pelican Point BESS,1,Plains BESS - Stage 3,0.53,Plains BESS - Stage 1,0.53,-34.7659815,138.504506,renewmap,y,,
+Reeves Plains BESS,BESS SA,Reeves Plains BESS - Stage 1,Reeves Plains BESS - Stage 1,1,Reeves Plains BESS - Stage 2,1,Plains BESS - Stage 2,0.63,-34.50317379,138.6125514,renewmap,y,,
+Richmond Valley BESS,BESS NSW,Richmond Valley BESS,Richmond Valley BESS,1,Richmond Valley Solar Farm (BESS),1,Richmond Vale BESS,0.93,-28.99820814,153.1018671,renewmap,y,,
+Riverina BESS stage 1,BESS NSW,Riverina Energy Storage System 1,Riverina Energy Storage System 2,0.7,Riverina Energy Storage System 1,0.7,Morven Solar Farm (BESS),0.57,-34.64683105,146.0352443,renewmap,,Scheduled,
+Silver City Energy Storage,BESS NSW,Silver City Energy Storage Project (Compressed Air),Silver City Energy Storage Project (Compressed Air),0.59,Shoalhaven Community Solar Farm (BESS),0.58,Silverleaf Solar Farm (BESS),0.57,-31.92244815,141.5158335,renewmap_name,y,,Silver City Energy Storage Project (Compressed Air)
+Stanwell BESS,BESS QLD,Stanwell BESS (Stage 1),Stanwell BESS (Stage 2),1,Stanwell BESS (Stage 1),1,Stanwell Flow Battery,0.76,-23.51154708,150.3147851,renewmap,y,,
+Summerfield BESS,BESS SA,Summerfield BESS,Summerfield BESS,1,Port Wakefield Solar Farm (BESS),0.48,Mil-Lel Solar Farm (BESS),0.44,-34.95683208,139.2144238,renewmap,y,Scheduled,
+Tomago BESS,BESS NSW,Tomago BESS,Tomago BESS,1,Timaroo Solar Farm (BESS),0.62,Cobargo Solar Farm (BESS),0.62,-32.81454386,151.7065972,renewmap,y,,
+Ulinda Park Expansion BESS,BESS QLD,Ulinda Park BESS (expansion),Ulinda Park BESS (expansion),1,Ulinda Park BESS,0.55,Bundaberg Regional Battery,0.53,-26.93032771,150.7187162,renewmap,y,,
+Wangratta BESS,BESS VIC,Wangaratta Solar Farm (BESS),Wangaratta Solar Farm (BESS),0.95,Manangatang BESS,0.6,Leongatha BESS,0.56,-36.32433528,146.3616366,renewmap,y,,
+Williamsdale BESS,BESS NSW,Williamsdale BESS,Williamsdale BESS,1,Willavale Park BESS,0.76,Limondale BESS,0.67,-35.57491794,149.1315827,renewmap_name,y,Scheduled,Williamsdale BESS
+Wooreen BESS,BESS VIC,Wooreen BESS,Wooreen BESS,1,Wodonga BESS,0.57,Koorangie Energy Storage (Stage 2),0.5,-38.27476625,146.4277913,renewmap,y,,

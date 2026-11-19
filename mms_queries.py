@@ -1,0 +1,333 @@
+"""All NEOpoint (MMS) access for the MMS-constraints-to-PLEXOS tool.
+
+Every function returns a pandas DataFrame with upper-case column names.
+Run `python mms_queries.py` for a quick smoke test.
+"""
+import io
+import os
+import re
+import sys
+import time
+from pathlib import Path
+
+import pandas as pd
+import requests
+
+# Use the operating system's certificate store (on a company network the traffic-inspection CA is in it), so HTTPS is
+# properly verified. Needs `pip install truststore`; without it Python falls back to its own certifi bundle.
+try:
+    import truststore
+    truststore.inject_into_ssl()
+except ImportError:
+    pass
+
+HERE = Path(__file__).resolve().parent
+
+# =============================================================================
+# SETTINGS
+# =============================================================================
+NEOPOINT_URL = "https://www.neopoint.com.au/data/query"
+# The NEOpoint key is read from the NEOPOINT_API_KEY environment variable, or else from neopoint_key.txt in this
+# folder (one line, never commit it). It is not stored in the code.
+KEY_FILE = HERE / "neopoint_key.txt"
+API_KEY = os.environ.get("NEOPOINT_API_KEY") or (KEY_FILE.read_text().strip() if KEY_FILE.exists() else "")
+if not API_KEY:
+    sys.exit("No NEOpoint key: set the NEOPOINT_API_KEY environment variable or put the key in neopoint_key.txt.")
+LOOKBACK_MONTHS = 12                  # length of the ranking / RHS window
+CACHE_DIR = HERE / "cache" / "constraint_data"    # RHS / LHS / marginal value downloads (safe to delete)
+COVERAGE_FILE = CACHE_DIR / "_coverage.csv"   # what period each cached constraint covers
+ID_CHUNK = 100                       # GENCONIDs per LHS query
+
+
+# =============================================================================
+# HELPERS
+# =============================================================================
+def qt_post_request(sql, retries=3):
+    """Send a query to NEOpoint and return a DataFrame (retries on failure)."""
+    params = {"query": sql, "key": API_KEY, "format": "csv"}
+    for attempt in range(1, retries + 1):
+        try:
+            response = requests.post(NEOPOINT_URL, params=params, timeout=120)
+            response.raise_for_status()
+            if not response.text.strip():
+                raise ValueError("NEOpoint returned an empty response.")
+            return pd.read_csv(io.StringIO(response.text))
+        except (requests.exceptions.RequestException, pd.errors.ParserError, ValueError) as exc:
+            print(f"Query attempt {attempt}/{retries} failed: {exc}")
+            if attempt < retries:
+                time.sleep(5)
+    raise RuntimeError(f"Query failed after {retries} attempts.")
+
+
+def run_query(sql):
+    """Run a query and upper-case the column names."""
+    df = qt_post_request(sql)
+    df.columns = [str(c).strip().upper() for c in df.columns]
+    return df
+
+
+def safe_name(genconid):
+    """File-safe version of a constraint ID (same rule as the old notebook)."""
+    return re.sub(r"[^A-Za-z0-9_]", "_", genconid)
+
+
+def month_edges(start, end):
+    """Split (start, end] into month-sized pieces: list of (from, to) Timestamps."""
+    edges = list(pd.date_range(start, end, freq="MS"))
+    edges = [start] + [e for e in edges if start < e < end] + [end]
+    return list(zip(edges[:-1], edges[1:]))
+
+
+def keep_latest_version(df, key_cols):
+    """Keep only rows at the latest (EFFECTIVEDATE, VERSIONNO) per key_cols.
+
+    Only versions already effective (EFFECTIVEDATE <= today) are considered.
+    """
+    df = df.copy()
+    df["EFFECTIVEDATE"] = pd.to_datetime(df["EFFECTIVEDATE"], errors="coerce")
+    df["VERSIONNO"] = pd.to_numeric(df["VERSIONNO"], errors="coerce")
+    df = df[df["EFFECTIVEDATE"] <= pd.Timestamp.today()]
+    # Step 1: latest effective date per key. Step 2: highest version on that date.
+    # (Two separate maxes would fail where an older date has a higher version number.)
+    df = df[df["EFFECTIVEDATE"] == df.groupby(key_cols)["EFFECTIVEDATE"].transform("max")]
+    df = df[df["VERSIONNO"] == df.groupby(key_cols)["VERSIONNO"].transform("max")]
+    return df
+
+
+# =============================================================================
+# TIME WINDOW
+# =============================================================================
+def latest_dispatch_time():
+    """Latest SETTLEMENTDATE in DISPATCHCONSTRAINT."""
+    df = run_query("SELECT MAX(SETTLEMENTDATE) AS LATEST FROM mms.dispatchconstraint")
+    return pd.to_datetime(df["LATEST"].iloc[0])
+
+
+def lookback_window():
+    """(start, end): end = latest MMS data floored to midnight, start = end - 12 months."""
+    end = latest_dispatch_time().floor("D")
+    start = end - pd.DateOffset(months=LOOKBACK_MONTHS)
+    return start, end
+
+
+# =============================================================================
+# CONSTRAINT DEFINITIONS
+# =============================================================================
+def get_gencondata():
+    """Latest version of every GENCONID."""
+    sql = """
+    SELECT GENCONID, CONSTRAINTTYPE, CONSTRAINTVALUE, DESCRIPTION, EFFECTIVEDATE, VERSIONNO
+    FROM mms.gencondata
+    """
+    df = run_query(sql)
+    df = keep_latest_version(df, ["GENCONID"])
+    df = df.drop_duplicates(subset=["GENCONID"], keep="last")
+    return df[["GENCONID", "CONSTRAINTTYPE", "CONSTRAINTVALUE", "DESCRIPTION", "EFFECTIVEDATE", "VERSIONNO"]].reset_index(drop=True)
+
+
+def get_binding_summary(start, end):
+    """One row per CONSTRAINTID: intervals invoked / binding, sum |MV|, months binding.
+
+    Aggregation is done on the server, one month at a time. If NEOpoint rejects
+    GROUP BY / CASE, falls back to pulling binding rows only (no INTERVALS_INVOKED).
+    """
+    pieces = []
+    for m_start, m_end in month_edges(start, end):
+        sql = f"""
+        SELECT CONSTRAINTID,
+               COUNT(*) AS INTERVALS_INVOKED,
+               SUM(CASE WHEN MARGINALVALUE <> 0 THEN 1 ELSE 0 END) AS INTERVALS_BINDING,
+               SUM(ABS(MARGINALVALUE)) AS SUM_ABS_MV
+        FROM mms.dispatchconstraint
+        WHERE INTERVENTION = 0 AND SETTLEMENTDATE > '{m_start:%Y-%m-%d %H:%M:%S}'
+              AND SETTLEMENTDATE <= '{m_end:%Y-%m-%d %H:%M:%S}'
+        GROUP BY CONSTRAINTID
+        """
+        t0 = time.time()
+        df = run_query(sql)
+        print(f"  binding summary {m_start:%Y-%m-%d} to {m_end:%Y-%m-%d}: {len(df)} constraints, {time.time() - t0:.1f}s")
+        pieces.append(df)
+    all_months = pd.concat(pieces, ignore_index=True)
+    all_months["MONTH_BINDING"] = (all_months["INTERVALS_BINDING"] > 0).astype(int)
+    out = all_months.groupby("CONSTRAINTID", as_index=False).agg(
+        INTERVALS_INVOKED=("INTERVALS_INVOKED", "sum"),
+        INTERVALS_BINDING=("INTERVALS_BINDING", "sum"),
+        SUM_ABS_MV=("SUM_ABS_MV", "sum"),
+        MONTHS_BINDING=("MONTH_BINDING", "sum"),
+    )
+    return out
+
+
+# =============================================================================
+# CONSTRAINT LEFT-HAND SIDE
+# =============================================================================
+def get_lhs_terms(ids):
+    """Long table of LHS terms: GENCONID, TERM_TYPE (CP/IC/REGION), TERM_ID, FACTOR, BIDTYPE."""
+    tables = [
+        # (type, table, id column, BIDTYPE column; the IC table has none)
+        ("CP", "mms.spdconnectionpointconstraint", "CONNECTIONPOINTID", "BIDTYPE"),
+        ("IC", "mms.spdinterconnectorconstraint", "INTERCONNECTORID", "NULL"),
+        ("REGION", "mms.spdregionconstraint", "REGIONID", "BIDTYPE"),
+    ]
+    ids = list(ids)
+    pieces = []
+    for term_type, table, id_col, bid_col in tables:
+        for i in range(0, len(ids), ID_CHUNK):
+            chunk = ids[i:i + ID_CHUNK]
+            in_list = ",".join("'" + g.replace("'", "''") + "'" for g in chunk)
+            sql = f"""
+            SELECT GENCONID, {id_col} AS TERM_ID, FACTOR, {bid_col} AS BIDTYPE, EFFECTIVEDATE, VERSIONNO
+            FROM {table} WHERE GENCONID IN ({in_list})
+            """
+            df = run_query(sql)
+            if "TERM_ID" not in df.columns:  # query failed: don't silently lose terms
+                raise RuntimeError(f"LHS query on {table} returned unexpected columns: {list(df.columns)}")
+            if df.empty:
+                continue
+            df = keep_latest_version(df, ["GENCONID"])  # latest version per constraint
+            df["TERM_TYPE"] = term_type
+            pieces.append(df[["GENCONID", "TERM_TYPE", "TERM_ID", "FACTOR", "BIDTYPE"]])
+    if not pieces:
+        return pd.DataFrame(columns=["GENCONID", "TERM_TYPE", "TERM_ID", "FACTOR", "BIDTYPE"])
+    return pd.concat(pieces, ignore_index=True)
+
+
+def get_cp_to_duid():
+    """Connection point -> DUID (all DUIDs still current). One CP can have several DUIDs."""
+    df = run_query("SELECT DUID, CONNECTIONPOINTID, REGIONID, START_DATE, END_DATE FROM mms.dudetailsummary")
+    df["END_DATE"] = pd.to_datetime(df["END_DATE"], errors="coerce")
+    return df[df["END_DATE"] > pd.Timestamp.today()].reset_index(drop=True)
+
+
+def get_duid_types():
+    """DUID -> DISPATCHTYPE (GENERATOR / LOAD / BIDIRECTIONAL), read live from MMS (a Series indexed by DUID).
+
+    Replaces the old df_infomation.xlsx. Uses the latest DUDETAILSUMMARY row per DUID.
+    (It agrees with GENUNITS.GENSETTYPE for every DUID in both, and also covers newer DUIDs.)
+    """
+    df = run_query("SELECT DUID, DISPATCHTYPE, END_DATE FROM mms.dudetailsummary")
+    df["END_DATE"] = pd.to_datetime(df["END_DATE"], errors="coerce")
+    df = df.sort_values("END_DATE").drop_duplicates("DUID", keep="last")
+    return df.set_index("DUID")["DISPATCHTYPE"]
+
+
+def get_duid_schedule_types():
+    """DUID -> SCHEDULE_TYPE (SCHEDULED / SEMI-SCHEDULED / NON-SCHEDULED), latest DUDETAILSUMMARY row per DUID."""
+    df = run_query("SELECT DUID, SCHEDULE_TYPE, END_DATE FROM mms.dudetailsummary")
+    df["END_DATE"] = pd.to_datetime(df["END_DATE"], errors="coerce")
+    df = df.sort_values("END_DATE").drop_duplicates("DUID", keep="last")
+    return df.set_index("DUID")["SCHEDULE_TYPE"]
+
+
+# =============================================================================
+# RHS / LHS HISTORY
+# =============================================================================
+COLUMNS = ["SETTLEMENTDATE", "RHS", "LHS", "MARGINALVALUE"]
+
+
+def read_coverage():
+    """cache/constraint_data/_coverage.csv: for each cached constraint, the period already downloaded.
+
+    Needed because a constraint that was not invoked for a while has no rows, so the data
+    alone can't tell us whether that period was downloaded or not.
+    """
+    if COVERAGE_FILE.exists():
+        cov = pd.read_csv(COVERAGE_FILE, parse_dates=["COVERED_FROM", "COVERED_TO"])
+        return cov.set_index("NAME")
+    return pd.DataFrame(columns=["COVERED_FROM", "COVERED_TO"]).rename_axis("NAME")
+
+
+def download_constraint_data(genconid, start, end):
+    """Download 5-minute RHS, LHS (actual flow) and MARGINALVALUE for (start, end], one month at a time."""
+    pieces = []
+    for m_start, m_end in month_edges(start, end):
+        sql = f"""
+        SELECT SETTLEMENTDATE, RHS, LHS, MARGINALVALUE
+        FROM mms.dispatchconstraint
+        WHERE CONSTRAINTID = '{genconid}' AND INTERVENTION = 0
+              AND SETTLEMENTDATE > '{m_start:%Y-%m-%d %H:%M:%S}'
+              AND SETTLEMENTDATE <= '{m_end:%Y-%m-%d %H:%M:%S}'
+        """
+        pieces.append(run_query(sql))
+    pieces = [p for p in pieces if not p.empty]
+    df = pd.concat(pieces, ignore_index=True) if pieces else pd.DataFrame(columns=COLUMNS)
+    df["SETTLEMENTDATE"] = pd.to_datetime(df["SETTLEMENTDATE"])
+    return df
+
+
+def get_rhs_with_lhs(genconid, start, end):
+    """5-minute RHS, LHS (actual flow) and MARGINALVALUE for one constraint, cached to cache/constraint_data/.
+
+    If the cache already covers the start of the window, only the new period (from the end of
+    the cached data to `end`) is downloaded and appended. Otherwise the whole window is downloaded.
+    A cache file without the LHS column (older format) is re-downloaded in full.
+    """
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    name = safe_name(genconid)
+    cache_file = CACHE_DIR / f"{name}.csv"
+    cov = read_coverage()
+
+    cached = None
+    fetch_from = start
+    if cache_file.exists() and name in cov.index and cov.loc[name, "COVERED_FROM"] <= start:
+        cached = pd.read_csv(cache_file, parse_dates=["SETTLEMENTDATE"])
+        if "LHS" in cached.columns:
+            fetch_from = max(cov.loc[name, "COVERED_TO"], start)   # only the part not yet downloaded
+        else:
+            cached = None
+
+    if cached is None or fetch_from < end:
+        new = download_constraint_data(genconid, fetch_from, end)
+        df = new if cached is None else pd.concat([cached, new], ignore_index=True)
+        df = df.drop_duplicates(subset="SETTLEMENTDATE").sort_values("SETTLEMENTDATE")
+        df = df[df["SETTLEMENTDATE"] > start].reset_index(drop=True)   # drop history older than the window
+        df.to_csv(cache_file, index=False)
+        cov.loc[name, ["COVERED_FROM", "COVERED_TO"]] = [start, end]
+        cov.reset_index().to_csv(COVERAGE_FILE, index=False)
+        cached = df
+        print(f"  downloaded {fetch_from:%Y-%m-%d} to {end:%Y-%m-%d}: {len(new)} rows")
+    return cached[(cached["SETTLEMENTDATE"] > start) & (cached["SETTLEMENTDATE"] <= end)].reset_index(drop=True)
+
+
+def get_rhs(genconid, start, end):
+    """Same cached data as get_rhs_with_lhs (the LHS column is simply ignored by callers that don't need it)."""
+    return get_rhs_with_lhs(genconid, start, end)
+
+
+# =============================================================================
+# SMOKE TEST
+# =============================================================================
+if __name__ == "__main__":
+    TEST_IDS = ["N^^V_NIL_1", "V::N_NIL_V2"]
+
+    print("1. Lookback window")
+    start, end = lookback_window()
+    print(f"   {start} -> {end}")
+
+    print("2. Binding summary, last week only")
+    wk_start = end - pd.Timedelta(days=7)
+    t0 = time.time()
+    summary = get_binding_summary(wk_start, end)
+    print(f"   {len(summary)} constraints, {time.time() - t0:.1f}s")
+    print(summary.sort_values("INTERVALS_BINDING", ascending=False).head(10).to_string(index=False))
+
+    print("3. LHS terms for", TEST_IDS)
+    terms = get_lhs_terms(TEST_IDS)
+    print(terms.groupby(["GENCONID", "TERM_TYPE"]).size().to_string())
+    print("   BIDTYPE values:", sorted(terms["BIDTYPE"].dropna().unique()))
+
+    print("4. CP -> DUID")
+    cp_map = get_cp_to_duid()
+    cps = terms[terms["TERM_TYPE"] == "CP"]
+    merged = cps.merge(cp_map, left_on="TERM_ID", right_on="CONNECTIONPOINTID", how="left")
+    no_duid = merged[merged["DUID"].isna()]
+    print(f"   {len(cps)} CP terms, {len(no_duid)} with no DUID")
+    if len(no_duid):
+        print(no_duid[["GENCONID", "TERM_ID", "FACTOR"]].to_string(index=False))
+    for g in TEST_IDS:
+        print(f"   {g}: {merged[merged['GENCONID'] == g]['DUID'].nunique()} DUIDs")
+
+    print("5. RHS for V::N_NIL_V2, last week")
+    rhs = get_rhs("V::N_NIL_V2", wk_start, end)
+    print("  ", rhs.shape)
+    print(rhs.head().to_string(index=False))

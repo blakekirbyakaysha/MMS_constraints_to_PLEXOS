@@ -29,7 +29,7 @@ HERE = Path(__file__).resolve().parent
 # SETTINGS
 # =============================================================================
 RHS_METHOD = "roll3_hh1"      # how the RHS history is pooled (Blake's choice after Stage 2)
-RHS_STAT = "median"           # "median", "mean" or any percentile "pNN" (e.g. "p25", "p75"; "p50" = median)
+RHS_STAT = "p40"              # Blake 2026-11-27: P40 balances flow-cut vs under-binding (step2 / step2b). "median", "mean" or "pNN"
 IC_NAME_MAP = {}              # MMS interconnector ID -> PLEXOS Line name, only where they differ
 # PLEXOS Line names (from Blake, 2026-11-16) and their PLEXOS category. They match the MMS IDs.
 PLEXOS_LINE_CATEGORY = {

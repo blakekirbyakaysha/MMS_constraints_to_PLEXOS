@@ -1,0 +1,9 @@
+Run: 2026-11-27 17:14 (7.1 min)
+Y1: 2024-11-27 to 2025-11-27, eligible 268
+Y2: 2025-11-27 to 2026-11-27, eligible 287
+FCAS dropped: 4
+Binding rows downloaded (union, both years): 537761
+Settings: TOP_NS=[25, 50, 75, 100] MV_CAP=1000 MV_CAP_HI=20000 HALF_LIFE_MONTHS=3 DUP_JACCARD=0.5 DUP_COSINE=0.8 ASSET_DUIDS=[] ASSET_MIN_HOURS=10
+Near-duplicate pairs: Y1 0, Y2 0
+Unreachable share (Y2 hours from constraints not eligible in Y1): 0.200
+Note: hours_captured favours the hours ranker and mv_captured favours mv_capped; read them together.

@@ -33,6 +33,8 @@ Everything else (MMS constraint data, RHS and LHS history) is pulled from NEOpoi
 
    Read `outputs\rhs_method_test\percentile_tradeoff.png` (x = total loose-binding hours, y = total flow-cut hours, one line per pooling method): pick P near the knee of the curve, not simply where flow-cut is lowest. `percentile_tradeoff.csv` has the numbers, `scores_summary.csv` has medians and totals across constraints, and `best_percentile_by_constraint.csv` is informative only (choosing P per constraint would overfit one year of data). Actual flow is downloaded once into `cache\constraint_data\`. Previous outputs are kept in `outputs\rhs_method_test\previous\`.
 
+`step1b_compare_rankings.py` is only for revisiting how step1 ranks constraints (analysis only: it never writes the shortlist). It uses step1's own eligibility rules on two years: Y1 = the year before step1's window, Y2 = step1's window. It ranks with 12 methods (`RANKERS`: binding `hours` = the current method, capped and raw marginal value, distinct `days`, `recency`, `no_peak_month`, `congestion_value` = capped |MV| x |LHS|, a `composite`, and more), then backtests: rank on Y1, take the top N, and score on Y2 (`hours_captured`, `mv_captured`, `congestion_captured`, `interval_coverage`, `dead_picks`, `pct_of_oracle`, `stability`). `hours_captured` naturally favours the `hours` method and `mv_captured` favours `mv_capped`, so read the scores together. Outputs go to `outputs\ranking_test\`: `backtest_scores.csv`, `coverage_curve.png`, `selections_today.csv` (every method's rank for today), `changes_vs_current.csv` (what each method would add to or drop from your current ticks at N = step1's `TOP_N`) and `lhs_families.csv` (constraints with near-identical LHS that take turns binding; candidates to merge). Set `ASSET_DUIDS` to list constraints on our own units in `asset_constraints.csv`. Binding intervals and prices are cached in `cache\binding_intervals\` and `cache\prices\`. The first run takes about 20 minutes, and a rerun about 7 (mostly step1's monthly summaries).
+
 ## Outputs (in the build folder)
 - `PLEXOS_Memberships.csv`, `PLEXOS_Properties.csv`: import into PLEXOS. Properties point at the data file `AE Constraint RHS`.
 - `PLEXOS_RHS.csv`: the data file. Pattern format is `M1, P1` (with a space), as PLEXOS accepts.
@@ -55,7 +57,7 @@ The scripts do not know whether a PLEXOS object is scheduled or which line it is
 - `RHS history covers few months` (also printed as a WARNING at the end of a build): the constraint has RHS data in fewer than 6 of 12 months (`MIN_MONTHS_WITH_RHS` in step3). Its other months are copied from the nearest month with data, so they are a guess. Check it is still in use (it may be temporary or replaced by another constraint); if not, set `include` to n in `constraint_shortlist.csv`.
 
 ## Decisions
-- Window: last 12 months. Rank by binding hours; top 50 pre-ticked; Sub-equations and unit-specific, FCAS, test and rate-of-change constraints excluded.
+- Window: last 12 months. Rank by binding hours; top 75 pre-ticked (`TOP_N` in step1; raised from 50 after the step1b backtest); Sub-equations and unit-specific, FCAS, test and rate-of-change constraints excluded.
 - RHS: median of `roll3_hh1` pooling, 576 cells per constraint; "no limit" values kept (about 10,000 MW), no cap.
 - Batteries are one PLEXOS object: Load coefficient = minus Generation coefficient. Scheduled loads (pumps) get `Pump Load Coefficient`.
 - New projects: proxy = nearest scheduled station within 25 km, reviewed by hand; location from Renewmap or the workbook.

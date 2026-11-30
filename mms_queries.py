@@ -103,9 +103,12 @@ def latest_dispatch_time():
     return pd.to_datetime(df["LATEST"].iloc[0])
 
 
-def lookback_window():
-    """(start, end): end = latest MMS data floored to midnight, start = end - 12 months."""
-    end = latest_dispatch_time().floor("D")
+def lookback_window(offset_months=0):
+    """(start, end): end = latest MMS data floored to midnight, start = end - 12 months.
+
+    offset_months shifts both ends back, e.g. lookback_window(12) is the year before the default window.
+    """
+    end = latest_dispatch_time().floor("D") - pd.DateOffset(months=offset_months)
     start = end - pd.DateOffset(months=LOOKBACK_MONTHS)
     return start, end
 
@@ -292,6 +295,109 @@ def get_rhs_with_lhs(genconid, start, end):
 def get_rhs(genconid, start, end):
     """Same cached data as get_rhs_with_lhs (the LHS column is simply ignored by callers that don't need it)."""
     return get_rhs_with_lhs(genconid, start, end)
+
+
+# =============================================================================
+# BINDING INTERVALS AND REGIONAL PRICES (used by step1b)
+# =============================================================================
+BINDING_CACHE_DIR = HERE / "cache" / "binding_intervals"
+PRICE_CACHE_DIR = HERE / "cache" / "prices"
+BINDING_COLUMNS = ["SETTLEMENTDATE", "CONSTRAINTID", "MARGINALVALUE", "LHS", "RHS", "VIOLATIONDEGREE"]
+
+
+def is_full_past_month(m_start, m_end):
+    """True if (m_start, m_end] is one whole calendar month that has already ended, so it can be cached."""
+    return (m_start == m_start.normalize() and m_start.day == 1
+            and m_end == m_start + pd.DateOffset(months=1)
+            and m_end <= pd.Timestamp.today().normalize())
+
+
+def sql_period(m_start, m_end):
+    return (f"SETTLEMENTDATE > '{m_start:%Y-%m-%d %H:%M:%S}' "
+            f"AND SETTLEMENTDATE <= '{m_end:%Y-%m-%d %H:%M:%S}'")
+
+
+def download_binding(ids, m_start, m_end):
+    """Binding 5-minute rows (MARGINALVALUE <> 0) for the given IDs in (m_start, m_end], ID_CHUNK IDs per query."""
+    ids = list(ids)
+    pieces = []
+    for i in range(0, len(ids), ID_CHUNK):
+        in_list = ",".join("'" + g.replace("'", "''") + "'" for g in ids[i:i + ID_CHUNK])
+        sql = f"""
+        SELECT {", ".join(BINDING_COLUMNS)}
+        FROM mms.dispatchconstraint
+        WHERE INTERVENTION = 0 AND MARGINALVALUE <> 0 AND CONSTRAINTID IN ({in_list})
+              AND {sql_period(m_start, m_end)}
+        """
+        df = run_query(sql)
+        if not df.empty and "CONSTRAINTID" not in df.columns:
+            raise RuntimeError(f"Binding query returned unexpected columns: {list(df.columns)}")
+        if not df.empty:
+            pieces.append(df[BINDING_COLUMNS])
+    return pd.concat(pieces, ignore_index=True) if pieces else pd.DataFrame(columns=BINDING_COLUMNS)
+
+
+def get_binding_intervals(ids, start, end):
+    """Every binding 5-minute interval (MARGINALVALUE <> 0, INTERVENTION = 0) for the given IDs in (start, end].
+
+    Columns: SETTLEMENTDATE, CONSTRAINTID, MARGINALVALUE, LHS, RHS, VIOLATIONDEGREE.
+    Downloaded one month at a time. Whole past months are cached in cache/binding_intervals/<YYYY-MM>.csv, with
+    <YYYY-MM>_ids.txt listing the IDs already queried for that month (a constraint that never bound has no rows,
+    so the data alone can't say whether it was queried). On a rerun only the missing IDs are fetched.
+    Partial months at the window edges are always downloaded fresh.
+    """
+    BINDING_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    ids = sorted(set(ids))
+    pieces = []
+    for m_start, m_end in month_edges(start, end):
+        t0 = time.time()
+        if not is_full_past_month(m_start, m_end):
+            df = download_binding(ids, m_start, m_end)
+            print(f"  binding {m_start:%Y-%m-%d} to {m_end:%Y-%m-%d} (partial month): {len(df)} rows, {time.time() - t0:.0f}s")
+        else:
+            data_file = BINDING_CACHE_DIR / f"{m_start:%Y-%m}.csv"
+            ids_file = BINDING_CACHE_DIR / f"{m_start:%Y-%m}_ids.txt"
+            done = set(ids_file.read_text().splitlines()) if ids_file.exists() and data_file.exists() else set()
+            cached = pd.read_csv(data_file) if done else pd.DataFrame(columns=BINDING_COLUMNS)
+            missing = [g for g in ids if g not in done]
+            if missing:
+                new = download_binding(missing, m_start, m_end)
+                cached = pd.concat([cached, new], ignore_index=True) if len(cached) else new
+                cached.to_csv(data_file, index=False)
+                ids_file.write_text("\n".join(sorted(done | set(missing))))
+                print(f"  binding {m_start:%Y-%m}: {len(missing)} IDs downloaded, {len(new)} rows, {time.time() - t0:.0f}s")
+            df = cached[cached["CONSTRAINTID"].isin(ids)]
+        pieces.append(df)
+    pieces = [p for p in pieces if len(p)]
+    out = pd.concat(pieces, ignore_index=True) if pieces else pd.DataFrame(columns=BINDING_COLUMNS)
+    out["SETTLEMENTDATE"] = pd.to_datetime(out["SETTLEMENTDATE"])
+    return out.drop_duplicates(subset=["SETTLEMENTDATE", "CONSTRAINTID"]).reset_index(drop=True)
+
+
+def get_region_prices(start, end):
+    """5-minute regional RRP (INTERVENTION = 0) in (start, end]: SETTLEMENTDATE, REGIONID, RRP.
+
+    One month at a time; whole past months are cached in cache/prices/<YYYY-MM>.csv.
+    """
+    PRICE_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    pieces = []
+    for m_start, m_end in month_edges(start, end):
+        cache_file = PRICE_CACHE_DIR / f"{m_start:%Y-%m}.csv"
+        full = is_full_past_month(m_start, m_end)
+        if full and cache_file.exists():
+            df = pd.read_csv(cache_file)
+        else:
+            df = run_query(f"SELECT SETTLEMENTDATE, REGIONID, RRP FROM mms.dispatchprice "
+                           f"WHERE INTERVENTION = 0 AND {sql_period(m_start, m_end)}")
+            if "RRP" not in df.columns:
+                raise RuntimeError(f"Price query returned unexpected columns: {list(df.columns)}")
+            if full:
+                df.to_csv(cache_file, index=False)
+            print(f"  prices {m_start:%Y-%m-%d} to {m_end:%Y-%m-%d}: {len(df)} rows")
+        pieces.append(df)
+    out = pd.concat(pieces, ignore_index=True)
+    out["SETTLEMENTDATE"] = pd.to_datetime(out["SETTLEMENTDATE"])
+    return out.drop_duplicates(subset=["SETTLEMENTDATE", "REGIONID"]).reset_index(drop=True)
 
 
 # =============================================================================

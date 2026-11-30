@@ -14,7 +14,8 @@ import mms_queries as q
 # =============================================================================
 # SETTINGS
 # =============================================================================
-TOP_N = 50                    # how many constraints are pre-ticked (include = y)
+TOP_N = 75                    # how many constraints are pre-ticked (include = y); raised from 50 on 2026-11-30
+LEGACY_TOP_N = 50             # TOP_N for old shortlists written before the default_include column existed
 LHS_CHECK_N = 150             # how many top-ranked constraints get their LHS terms checked
 MIN_MONTHS_BINDING = 1        # must bind in at least this many calendar months
 SYSTEM_NORMAL_ID_PATTERNS = [r"NIL"]  # matched against GENCONID, case-insensitive
@@ -35,7 +36,7 @@ OUTPUT_FILE = "constraint_shortlist.csv"
 HISTORY_DIR = "shortlist_history"          # a dated copy of the shortlist is saved here before each rerun
 
 HERE = Path(__file__).resolve().parent
-COLUMNS = ["include", "rank", "GENCONID", "CONSTRAINTTYPE", "DESCRIPTION", "matched_on",
+COLUMNS = ["include", "default_include", "rank", "GENCONID", "CONSTRAINTTYPE", "DESCRIPTION", "matched_on",
            "binding_hours", "months_binding", "invoked_share", "sum_abs_mv",
            "n_terms_cp", "n_terms_ic", "n_terms_region", "mapped_share"]
 
@@ -48,10 +49,12 @@ def first_match(text, patterns):
     return ""
 
 
-def main():
+def eligible_constraints(start, end):
+    """Steps 1-4: system-normal, non-excluded constraints that bound in (start, end], ranked by binding hours.
+
+    Shared with step1b_compare_rankings.py so the two scripts use the same rules.
+    """
     # 1. Data
-    start, end = q.lookback_window()
-    print(f"Window: {start:%Y-%m-%d} to {end:%Y-%m-%d}")
     summary = q.get_binding_summary(start, end)
     gencon = q.get_gencondata()
     df = summary.merge(gencon, left_on="CONSTRAINTID", right_on="GENCONID", how="left")
@@ -81,37 +84,60 @@ def main():
     df["months_binding"] = df["MONTHS_BINDING"]
     df = df.sort_values("binding_hours", ascending=False).reset_index(drop=True)
     df["rank"] = df.index + 1
+    return df
+
+
+def fcas_ids(terms):
+    """GENCONIDs with a BIDTYPE other than ENERGY on some term (FCAS constraints)."""
+    return set(terms.loc[terms["BIDTYPE"].notna() & (terms["BIDTYPE"] != "ENERGY"), "GENCONID"])
+
+
+def mapped_share(terms, cp_map, mapped_duids):
+    """Series GENCONID -> share of CP terms whose DUID is in the mapping workbook (NaN if no CP terms).
+
+    A CP counts as mapped if any of its DUIDs is mapped.
+    """
+    cp_terms = terms[terms["TERM_TYPE"] == "CP"].merge(
+        cp_map[["CONNECTIONPOINTID", "DUID"]], left_on="TERM_ID", right_on="CONNECTIONPOINTID", how="left")
+    cp_terms["mapped"] = cp_terms["DUID"].isin(mapped_duids)
+    return cp_terms.groupby(["GENCONID", "TERM_ID"])["mapped"].any().groupby("GENCONID").mean().round(2)
+
+
+def lhs_checks(df, terms, cp_map, mapped_duids):
+    """Add n_terms_cp / n_terms_ic / n_terms_region and mapped_share, and drop FCAS constraints."""
+    counts = terms.pivot_table(index="GENCONID", columns="TERM_TYPE", values="TERM_ID", aggfunc="count").reindex(
+        columns=["CP", "IC", "REGION"]).fillna(0).astype(int)
+    df = df.merge(counts, left_on="GENCONID", right_index=True, how="left")
+    df = df.rename(columns={"CP": "n_terms_cp", "IC": "n_terms_ic", "REGION": "n_terms_region"})
+    for c in ["n_terms_cp", "n_terms_ic", "n_terms_region"]:
+        df[c] = df[c].fillna(0).astype(int)
+
+    # FCAS constraints have a BIDTYPE other than ENERGY on some term: drop them
+    fcas = fcas_ids(terms)
+    if fcas:
+        print(f"Dropped {len(fcas)} FCAS constraints that slipped through: {sorted(fcas)}")
+    df = df[~df["GENCONID"].isin(fcas)].copy()
+    df["mapped_share"] = df["GENCONID"].map(mapped_share(terms, cp_map, mapped_duids))
+    return df
+
+
+def main():
+    start, end = q.lookback_window()
+    print(f"Window: {start:%Y-%m-%d} to {end:%Y-%m-%d}")
+    df = eligible_constraints(start, end)
 
     # 6. LHS check for the top LHS_CHECK_N only
     top = df.head(LHS_CHECK_N).copy()
     terms = q.get_lhs_terms(top["GENCONID"])
     cp_map = q.get_cp_to_duid()
     mapped_duids = set(pd.read_excel(HERE / MAPPING_FILE)["DUID"])
-    counts = terms.pivot_table(index="GENCONID", columns="TERM_TYPE", values="TERM_ID", aggfunc="count").reindex(
-        columns=["CP", "IC", "REGION"]).fillna(0).astype(int)
-    top = top.merge(counts, left_on="GENCONID", right_index=True, how="left")
-    top = top.rename(columns={"CP": "n_terms_cp", "IC": "n_terms_ic", "REGION": "n_terms_region"})
-    for c in ["n_terms_cp", "n_terms_ic", "n_terms_region"]:
-        top[c] = top[c].fillna(0).astype(int)
-
-    # FCAS constraints have a BIDTYPE other than ENERGY on some term: drop them
-    fcas_ids = set(terms.loc[terms["BIDTYPE"].notna() & (terms["BIDTYPE"] != "ENERGY"), "GENCONID"])
-    if fcas_ids:
-        print(f"Dropped {len(fcas_ids)} FCAS constraints that slipped through: {sorted(fcas_ids)}")
-    top = top[~top["GENCONID"].isin(fcas_ids)].copy()
-
-    # mapped_share: share of CP terms whose DUID is in the mapping workbook
-    cp_terms = terms[terms["TERM_TYPE"] == "CP"].merge(
-        cp_map[["CONNECTIONPOINTID", "DUID"]], left_on="TERM_ID", right_on="CONNECTIONPOINTID", how="left")
-    cp_terms["mapped"] = cp_terms["DUID"].isin(mapped_duids)
-    # a CP counts as mapped if any of its DUIDs is mapped
-    share = cp_terms.groupby(["GENCONID", "TERM_ID"])["mapped"].any().groupby("GENCONID").mean().round(2)
-    top["mapped_share"] = top["GENCONID"].map(share)
+    top = lhs_checks(top, terms, cp_map, mapped_duids)
 
     # 7. Default tick for the top N, then keep Blake's earlier edits
     top = top.reset_index(drop=True)
     top["include"] = ""
     top.loc[top.index < TOP_N, "include"] = "y"
+    top["default_include"] = top["include"]    # recorded so a later TOP_N change isn't mistaken for an edit
     top["rank"] = top.index + 1
 
     out_path = HERE / OUTPUT_FILE
@@ -121,9 +147,13 @@ def main():
         (HERE / HISTORY_DIR).mkdir(exist_ok=True)
         stamp = pd.Timestamp.now().strftime("%Y-%m-%d_%H%M")
         shutil.copyfile(out_path, HERE / HISTORY_DIR / f"constraint_shortlist_{stamp}.csv")
-        # An edit = the old include differs from what the old run's top-N default would have been.
-        old_rank = pd.to_numeric(old["rank"], errors="coerce")
-        old_default = old_rank.le(TOP_N).map({True: "y", False: ""})
+        # An edit = the old include differs from the old run's own default (its default_include column; older
+        # files without it used LEGACY_TOP_N).
+        if "default_include" in old.columns:
+            old_default = old["default_include"]
+        else:
+            old_rank = pd.to_numeric(old["rank"], errors="coerce")
+            old_default = old_rank.le(LEGACY_TOP_N).map({True: "y", False: ""})
         edited = old[old["include"] != old_default]
         old_include = dict(zip(edited["GENCONID"], edited["include"]))
         for i, g in top["GENCONID"].items():

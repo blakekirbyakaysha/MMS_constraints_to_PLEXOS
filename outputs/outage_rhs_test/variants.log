@@ -1,0 +1,175 @@
+
+===== variants =====
+Variants: 590 dynamic-RHS constraints
+  50/590 (4.5 min)
+  100/590 (7.2 min)
+  150/590 (10.9 min)
+  200/590 (16.5 min)
+  250/590 (20.4 min)
+  300/590 (23.7 min)
+  350/590 (27.8 min)
+  400/590 (31.0 min)
+  450/590 (32.9 min)
+  500/590 (36.1 min)
+  550/590 (37.6 min)
+
+=== A swamp handling (all stats) ===
+         group selection      swamp stat  n_holdouts  n_constraints  flow_cut  loose_binding  bound_but_off  flow_cut_while_off  binding_ratio
+   all dynamic prior_all        mix  p25        4209            590     0.035          0.424          0.110               0.002          0.851
+   all dynamic prior_all        mix  p40        4209            590     0.025          0.506          0.130               0.001          0.666
+   all dynamic prior_all        mix  p50        4209            590     0.021          0.555          0.138               0.001          0.575
+   all dynamic prior_all        mix  p75        4209            590     0.012          0.755          0.200               0.001          0.309
+   all dynamic prior_all    split_0  p25        4209            590     0.087          0.355          0.044               0.051          1.970
+   all dynamic prior_all    split_0  p40        4209            590     0.074          0.425          0.044               0.047          1.728
+   all dynamic prior_all    split_0  p50        4209            590     0.061          0.471          0.044               0.039          1.505
+   all dynamic prior_all    split_0  p75        4209            590     0.046          0.579          0.044               0.033          1.207
+   all dynamic prior_all split_0.25  p25        4209            590     0.037          0.414          0.109               0.003          0.902
+   all dynamic prior_all split_0.25  p40        4209            590     0.028          0.484          0.109               0.002          0.726
+   all dynamic prior_all split_0.25  p50        4209            590     0.023          0.529          0.109               0.002          0.634
+   all dynamic prior_all split_0.25  p75        4209            590     0.013          0.634          0.109               0.001          0.460
+   all dynamic prior_all  split_0.5  p25        4209            590     0.035          0.434          0.136               0.002          0.847
+   all dynamic prior_all  split_0.5  p40        4209            590     0.026          0.504          0.136               0.002          0.681
+   all dynamic prior_all  split_0.5  p50        4209            590     0.021          0.548          0.136               0.001          0.595
+   all dynamic prior_all  split_0.5  p75        4209            590     0.013          0.646          0.136               0.001          0.435
+   all dynamic prior_all split_0.75  p25        4209            590     0.033          0.491          0.200               0.001          0.758
+   all dynamic prior_all split_0.75  p40        4209            590     0.025          0.559          0.200               0.001          0.603
+   all dynamic prior_all split_0.75  p50        4209            590     0.021          0.602          0.200               0.001          0.523
+   all dynamic prior_all split_0.75  p75        4209            590     0.012          0.699          0.200               0.001          0.371
+   all dynamic       all        mix  p25        4209            590     0.036          0.399          0.100               0.003          0.882
+   all dynamic       all        mix  p40        4209            590     0.023          0.505          0.121               0.001          0.639
+   all dynamic       all        mix  p50        4209            590     0.018          0.644          0.213               0.001          0.444
+   all dynamic       all        mix  p75        4209            590     0.008          0.779          0.256               0.000          0.246
+   all dynamic       all    split_0  p25        4209            590     0.093          0.321          0.021               0.055          2.197
+   all dynamic       all    split_0  p40        4209            590     0.070          0.405          0.021               0.044          1.785
+   all dynamic       all    split_0  p50        4209            590     0.055          0.464          0.021               0.035          1.514
+   all dynamic       all    split_0  p75        4209            590     0.035          0.600          0.021               0.026          1.126
+   all dynamic       all split_0.25  p25        4209            590     0.039          0.391          0.098               0.004          0.942
+   all dynamic       all split_0.25  p40        4209            590     0.028          0.473          0.098               0.003          0.733
+   all dynamic       all split_0.25  p50        4209            590     0.022          0.528          0.098               0.002          0.621
+   all dynamic       all split_0.25  p75        4209            590     0.010          0.651          0.098               0.001          0.405
+   all dynamic       all  split_0.5  p25        4209            590     0.036          0.498          0.211               0.002          0.780
+   all dynamic       all  split_0.5  p40        4209            590     0.025          0.579          0.211               0.002          0.584
+   all dynamic       all  split_0.5  p50        4209            590     0.019          0.633          0.211               0.001          0.479
+   all dynamic       all  split_0.5  p75        4209            590     0.009          0.753          0.211               0.001          0.287
+   all dynamic       all split_0.75  p25        4209            590     0.032          0.534          0.256               0.001          0.690
+   all dynamic       all split_0.75  p40        4209            590     0.022          0.611          0.256               0.001          0.514
+   all dynamic       all split_0.75  p50        4209            590     0.017          0.663          0.256               0.001          0.419
+   all dynamic       all split_0.75  p75        4209            590     0.008          0.776          0.256               0.000          0.252
+switching only prior_all        mix  p25        2034            204     0.012          0.456          0.330               0.004          0.842
+switching only prior_all        mix  p40        2034            204     0.008          0.514          0.390               0.003          0.691
+switching only prior_all        mix  p50        2034            204     0.006          0.538          0.412               0.002          0.627
+switching only prior_all        mix  p75        2034            204     0.003          0.870          0.601               0.001          0.208
+switching only prior_all    split_0  p25        2034            204     0.111          0.249          0.129               0.097          4.215
+switching only prior_all    split_0  p40        2034            204     0.100          0.271          0.129               0.089          3.888
+switching only prior_all    split_0  p50        2034            204     0.083          0.284          0.129               0.074          3.427
+switching only prior_all    split_0  p75        2034            204     0.067          0.339          0.129               0.062          2.912
+switching only prior_all split_0.25  p25        2034            204     0.016          0.427          0.324               0.006          0.996
+switching only prior_all split_0.25  p40        2034            204     0.012          0.448          0.324               0.005          0.871
+switching only prior_all split_0.25  p50        2034            204     0.010          0.458          0.324               0.004          0.804
+switching only prior_all split_0.25  p75        2034            204     0.005          0.504          0.324               0.002          0.662
+switching only prior_all  split_0.5  p25        2034            204     0.013          0.488          0.408               0.004          0.831
+switching only prior_all  split_0.5  p40        2034            204     0.009          0.507          0.408               0.003          0.735
+switching only prior_all  split_0.5  p50        2034            204     0.008          0.515          0.408               0.003          0.688
+switching only prior_all  split_0.5  p75        2034            204     0.004          0.542          0.408               0.002          0.587
+switching only prior_all split_0.75  p25        2034            204     0.009          0.659          0.601               0.003          0.562
+switching only prior_all split_0.75  p40        2034            204     0.007          0.674          0.601               0.002          0.500
+switching only prior_all split_0.75  p50        2034            204     0.006          0.679          0.601               0.002          0.470
+switching only prior_all split_0.75  p75        2034            204     0.003          0.701          0.601               0.001          0.393
+switching only       all        mix  p25        2034            204     0.014          0.409          0.297               0.005          0.948
+switching only       all        mix  p40        2034            204     0.007          0.508          0.361               0.002          0.693
+switching only       all        mix  p50        2034            204     0.005          0.776          0.638               0.002          0.366
+switching only       all        mix  p75        2034            204     0.001          0.858          0.768               0.001          0.218
+switching only       all    split_0  p25        2034            204     0.122          0.175          0.060               0.105          4.910
+switching only       all    split_0  p40        2034            204     0.095          0.205          0.060               0.083          4.145
+switching only       all    split_0  p50        2034            204     0.075          0.232          0.060               0.066          3.590
+switching only       all    split_0  p75        2034            204     0.052          0.317          0.060               0.049          2.869
+switching only       all split_0.25  p25        2034            204     0.020          0.385          0.292               0.007          1.130
+switching only       all split_0.25  p40        2034            204     0.015          0.411          0.292               0.005          0.977
+switching only       all split_0.25  p50        2034            204     0.012          0.427          0.292               0.005          0.899
+switching only       all split_0.25  p75        2034            204     0.005          0.472          0.292               0.002          0.698
+switching only       all  split_0.5  p25        2034            204     0.014          0.708          0.632               0.004          0.643
+switching only       all  split_0.5  p40        2034            204     0.010          0.730          0.632               0.003          0.528
+switching only       all  split_0.5  p50        2034            204     0.008          0.743          0.632               0.002          0.472
+switching only       all  split_0.5  p75        2034            204     0.003          0.780          0.632               0.001          0.340
+switching only       all split_0.75  p25        2034            204     0.007          0.815          0.769               0.003          0.371
+switching only       all split_0.75  p40        2034            204     0.005          0.827          0.769               0.002          0.317
+switching only       all split_0.75  p50        2034            204     0.004          0.833          0.769               0.001          0.292
+switching only       all split_0.75  p75        2034            204     0.002          0.850          0.769               0.001          0.236
+
+=== B training (mix and split_0.25; P25, P40) ===
+                                group selection      swamp stat  n_holdouts  n_constraints  flow_cut  loose_binding  bound_but_off  flow_cut_while_off  binding_ratio
+ where version differs from prior_all   version        mix  p25         677            157     0.056          0.453          0.014               0.005          0.843
+ where version differs from prior_all   version        mix  p40         677            157     0.040          0.592          0.017               0.004          0.597
+ where version differs from prior_all   version split_0.25  p25         677            157     0.058          0.452          0.014               0.006          0.865
+ where version differs from prior_all   version split_0.25  p40         677            157     0.041          0.587          0.014               0.004          0.621
+ where version differs from prior_all prior_all        mix  p25         677            157     0.057          0.442          0.010               0.003          0.859
+ where version differs from prior_all prior_all        mix  p40         677            157     0.039          0.588          0.015               0.002          0.583
+ where version differs from prior_all prior_all split_0.25  p25         677            157     0.059          0.437          0.008               0.004          0.891
+ where version differs from prior_all prior_all split_0.25  p40         677            157     0.041          0.585          0.008               0.003          0.611
+  where season differs from prior_all    season        mix  p25        2616            448     0.028          0.416          0.120               0.003          0.791
+  where season differs from prior_all    season        mix  p40        2616            448     0.021          0.485          0.133               0.002          0.659
+  where season differs from prior_all    season split_0.25  p25        2616            448     0.033          0.410          0.119               0.008          0.913
+  where season differs from prior_all    season split_0.25  p40        2616            448     0.027          0.461          0.119               0.007          0.797
+  where season differs from prior_all prior_all        mix  p25        2616            448     0.029          0.398          0.116               0.002          0.812
+  where season differs from prior_all prior_all        mix  p40        2616            448     0.020          0.489          0.145               0.001          0.642
+  where season differs from prior_all prior_all split_0.25  p25        2616            448     0.031          0.383          0.113               0.003          0.874
+  where season differs from prior_all prior_all split_0.25  p40        2616            448     0.023          0.458          0.113               0.002          0.717
+where season_w differs from prior_all  season_w        mix  p25        4209            590     0.035          0.419          0.105               0.002          0.857
+where season_w differs from prior_all  season_w        mix  p40        4209            590     0.025          0.505          0.123               0.001          0.666
+where season_w differs from prior_all  season_w split_0.25  p25        4209            590     0.037          0.407          0.104               0.003          0.908
+where season_w differs from prior_all  season_w split_0.25  p40        4209            590     0.027          0.480          0.104               0.002          0.728
+where season_w differs from prior_all prior_all        mix  p25        4209            590     0.035          0.424          0.110               0.002          0.851
+where season_w differs from prior_all prior_all        mix  p40        4209            590     0.025          0.506          0.130               0.001          0.666
+where season_w differs from prior_all prior_all split_0.25  p25        4209            590     0.037          0.414          0.109               0.003          0.902
+where season_w differs from prior_all prior_all split_0.25  p40        4209            590     0.028          0.484          0.109               0.002          0.726
+
+=== C learning curve (mix and split_0.25; P25, P40) ===
+       group selection      swamp stat  n_holdouts  n_constraints  flow_cut  loose_binding  bound_but_off  flow_cut_while_off  binding_ratio
+n_prior >= 2   prior_1        mix  p25        3619            522     0.032          0.561          0.240               0.006          0.718
+n_prior >= 2   prior_1        mix  p40        3619            522     0.028          0.600          0.242               0.005          0.637
+n_prior >= 2   prior_1 split_0.25  p25        3619            522     0.033          0.560          0.240               0.006          0.732
+n_prior >= 2   prior_1 split_0.25  p40        3619            522     0.029          0.598          0.240               0.005          0.653
+n_prior >= 2   prior_2        mix  p25        3619            522     0.047          0.427          0.105               0.022          1.166
+n_prior >= 2   prior_2        mix  p40        3619            522     0.029          0.498          0.127               0.009          0.794
+n_prior >= 2   prior_2 split_0.25  p25        3619            522     0.064          0.415          0.095               0.037          1.512
+n_prior >= 2   prior_2 split_0.25  p40        3619            522     0.057          0.468          0.095               0.035          1.374
+n_prior >= 2 prior_all        mix  p25        3619            522     0.029          0.429          0.123               0.002          0.804
+n_prior >= 2 prior_all        mix  p40        3619            522     0.021          0.514          0.146               0.001          0.616
+n_prior >= 2 prior_all split_0.25  p25        3619            522     0.032          0.418          0.121               0.003          0.858
+n_prior >= 2 prior_all split_0.25  p40        3619            522     0.023          0.489          0.121               0.002          0.680
+n_prior >= 4   prior_1        mix  p25        2672            384     0.025          0.595          0.283               0.003          0.596
+n_prior >= 4   prior_1        mix  p40        2672            384     0.021          0.632          0.285               0.003          0.526
+n_prior >= 4   prior_1 split_0.25  p25        2672            384     0.025          0.594          0.282               0.004          0.612
+n_prior >= 4   prior_1 split_0.25  p40        2672            384     0.022          0.629          0.282               0.003          0.545
+n_prior >= 4   prior_2        mix  p25        2672            384     0.051          0.397          0.082               0.028          1.347
+n_prior >= 4   prior_2        mix  p40        2672            384     0.029          0.470          0.109               0.012          0.883
+n_prior >= 4   prior_2 split_0.25  p25        2672            384     0.073          0.382          0.068               0.049          1.827
+n_prior >= 4   prior_2 split_0.25  p40        2672            384     0.066          0.432          0.068               0.047          1.683
+n_prior >= 4   prior_4        mix  p25        2672            384     0.026          0.407          0.110               0.002          0.810
+n_prior >= 4   prior_4        mix  p40        2672            384     0.018          0.488          0.121               0.001          0.621
+n_prior >= 4   prior_4 split_0.25  p25        2672            384     0.031          0.403          0.108               0.007          0.926
+n_prior >= 4   prior_4 split_0.25  p40        2672            384     0.022          0.468          0.108               0.005          0.743
+n_prior >= 4 prior_all        mix  p25        2672            384     0.026          0.406          0.118               0.002          0.823
+n_prior >= 4 prior_all        mix  p40        2672            384     0.018          0.492          0.134               0.001          0.637
+n_prior >= 4 prior_all split_0.25  p25        2672            384     0.028          0.395          0.115               0.002          0.864
+n_prior >= 4 prior_all split_0.25  p40        2672            384     0.019          0.467          0.115               0.002          0.690
+n_prior >= 8   prior_1        mix  p25        1537            199     0.024          0.643          0.370               0.003          0.478
+n_prior >= 8   prior_1        mix  p40        1537            199     0.021          0.674          0.371               0.002          0.425
+n_prior >= 8   prior_1 split_0.25  p25        1537            199     0.024          0.642          0.369               0.003          0.493
+n_prior >= 8   prior_1 split_0.25  p40        1537            199     0.021          0.672          0.369               0.003          0.442
+n_prior >= 8   prior_2        mix  p25        1537            199     0.039          0.329          0.077               0.015          1.021
+n_prior >= 8   prior_2        mix  p40        1537            199     0.027          0.395          0.093               0.008          0.808
+n_prior >= 8   prior_2 split_0.25  p25        1537            199     0.050          0.318          0.064               0.025          1.225
+n_prior >= 8   prior_2 split_0.25  p40        1537            199     0.044          0.368          0.064               0.024          1.127
+n_prior >= 8   prior_4        mix  p25        1537            199     0.027          0.336          0.091               0.002          0.818
+n_prior >= 8   prior_4        mix  p40        1537            199     0.020          0.411          0.104               0.002          0.684
+n_prior >= 8   prior_4 split_0.25  p25        1537            199     0.028          0.333          0.090               0.003          0.847
+n_prior >= 8   prior_4 split_0.25  p40        1537            199     0.021          0.387          0.090               0.002          0.731
+n_prior >= 8   prior_8        mix  p25        1537            199     0.028          0.315          0.090               0.002          0.852
+n_prior >= 8   prior_8        mix  p40        1537            199     0.020          0.402          0.102               0.001          0.695
+n_prior >= 8   prior_8 split_0.25  p25        1537            199     0.029          0.309          0.089               0.003          0.884
+n_prior >= 8   prior_8 split_0.25  p40        1537            199     0.021          0.377          0.089               0.002          0.755
+n_prior >= 8 prior_all        mix  p25        1537            199     0.026          0.336          0.106               0.001          0.809
+n_prior >= 8 prior_all        mix  p40        1537            199     0.019          0.427          0.128               0.001          0.670
+n_prior >= 8 prior_all split_0.25  p25        1537            199     0.028          0.322          0.104               0.002          0.848
+n_prior >= 8 prior_all split_0.25  p40        1537            199     0.020          0.394          0.104               0.002          0.727

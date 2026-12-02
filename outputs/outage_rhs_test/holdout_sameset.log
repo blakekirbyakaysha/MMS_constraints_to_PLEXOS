@@ -1,0 +1,137 @@
+
+===== holdout =====
+Hold-out test: 813 constraints (595 dynamic), 4 pools x 8 stats x 2 trainings
+  50/813 (3.9 min)
+  100/813 (5.2 min)
+  150/813 (7.2 min)
+  200/813 (8.2 min)
+  250/813 (9.7 min)
+  300/813 (12.0 min)
+  350/813 (14.4 min)
+  400/813 (15.3 min)
+  450/813 (17.3 min)
+  500/813 (19.3 min)
+  550/813 (20.3 min)
+  600/813 (23.0 min)
+  650/813 (23.4 min)
+  700/813 (24.5 min)
+  750/813 (27.0 min)
+  800/813 (27.6 min)
+Equality constraints reported separately: 5
+rhs_class training     pool stat  flow_cut_share  loose_binding_share  bound_but_off_share  binding_ratio  median_mae  n_constraints  n_holdouts
+  dynamic      all hod_flat  p10           0.090                0.245                0.019          1.814      77.544            590        4743
+  dynamic      all hod_flat  p25           0.058                0.470                0.116          1.187      59.503            590        4743
+  dynamic      all hod_flat  p40           0.030                0.658                0.211          0.592      45.384            590        4743
+  dynamic      all hod_flat  p50           0.019                0.720                0.234          0.395      40.917            590        4743
+  dynamic      all hod_flat  p60           0.013                0.772                0.263          0.289      37.039            590        4743
+  dynamic      all hod_flat  p75           0.008                0.837                0.284          0.192      44.250            590        4743
+  dynamic      all hod_flat  p90           0.004                0.890                0.292          0.116      57.208            590        4743
+  dynamic      all hod_flat mean           0.018                0.741                0.257          0.355      83.180            590        4743
+  dynamic      all   hod_4h  p10           0.066                0.269                0.057          1.372      65.220            590        4743
+  dynamic      all   hod_4h  p25           0.041                0.427                0.101          0.905      46.054            590        4743
+  dynamic      all   hod_4h  p40           0.027                0.530                0.120          0.644      40.650            590        4743
+  dynamic      all   hod_4h  p50           0.020                0.643                0.184          0.473      37.340            590        4743
+  dynamic      all   hod_4h  p60           0.015                0.692                0.203          0.385      38.256            590        4743
+  dynamic      all   hod_4h  p75           0.009                0.783                0.244          0.256      40.560            590        4743
+  dynamic      all   hod_4h  p90           0.005                0.861                0.267          0.150      50.000            590        4743
+  dynamic      all   hod_4h mean           0.019                0.707                0.195          0.371      76.435            590        4743
+  dynamic      all  hod_hh3  p10           0.061                0.287                0.063          1.264      73.732            590        4743
+  dynamic      all  hod_hh3  p25           0.039                0.409                0.083          0.885      40.497            590        4743
+  dynamic      all  hod_hh3  p40           0.026                0.509                0.102          0.661      36.854            590        4743
+  dynamic      all  hod_hh3  p50           0.020                0.623                0.171          0.497      36.682            590        4743
+  dynamic      all  hod_hh3  p60           0.015                0.672                0.181          0.410      36.612            590        4743
+  dynamic      all  hod_hh3  p75           0.010                0.769                0.231          0.276      39.261            590        4743
+  dynamic      all  hod_hh3  p90           0.005                0.851                0.259          0.164      47.410            590        4743
+  dynamic      all  hod_hh3 mean           0.019                0.700                0.175          0.381      74.337            590        4743
+  dynamic      all   hod_hh  p10           0.057                0.309                0.069          1.195      75.417            590        4743
+  dynamic      all   hod_hh  p25           0.037                0.419                0.086          0.862      41.307            590        4743
+  dynamic      all   hod_hh  p40           0.026                0.513                0.096          0.657      37.392            590        4743
+  dynamic      all   hod_hh  p50           0.020                0.620                0.170          0.504      36.945            590        4743
+  dynamic      all   hod_hh  p60           0.016                0.667                0.178          0.419      37.556            590        4743
+  dynamic      all   hod_hh  p75           0.010                0.761                0.226          0.288      39.706            590        4743
+  dynamic      all   hod_hh  p90           0.006                0.842                0.256          0.177      46.178            590        4743
+  dynamic      all   hod_hh mean           0.019                0.698                0.174          0.385      72.617            590        4743
+  dynamic    prior hod_flat  p10           0.079                0.260                0.055          1.732      72.246            590        4209
+  dynamic    prior hod_flat  p25           0.051                0.498                0.066          1.109      60.133            590        4209
+  dynamic    prior hod_flat  p40           0.033                0.622                0.224          0.718      49.475            590        4209
+  dynamic    prior hod_flat  p50           0.020                0.709                0.258          0.419      42.136            590        4209
+  dynamic    prior hod_flat  p60           0.015                0.761                0.271          0.331      38.363            590        4209
+  dynamic    prior hod_flat  p75           0.010                0.826                0.289          0.227      43.046            590        4209
+  dynamic    prior hod_flat  p90           0.006                0.883                0.296          0.143      52.678            590        4209
+  dynamic    prior hod_flat mean           0.019                0.727                0.261          0.388      81.953            590        4209
+  dynamic    prior   hod_4h  p10           0.058                0.290                0.081          1.315      63.289            590        4209
+  dynamic    prior   hod_4h  p25           0.038                0.425                0.115          0.903      48.955            590        4209
+  dynamic    prior   hod_4h  p40           0.026                0.532                0.156          0.648      44.423            590        4209
+  dynamic    prior   hod_4h  p50           0.021                0.583                0.163          0.555      40.267            590        4209
+  dynamic    prior   hod_4h  p60           0.017                0.634                0.174          0.464      42.760            590        4209
+  dynamic    prior   hod_4h  p75           0.011                0.771                0.229          0.289      43.853            590        4209
+  dynamic    prior   hod_4h  p90           0.007                0.842                0.278          0.193      46.328            590        4209
+  dynamic    prior   hod_4h mean           0.020                0.693                0.163          0.408      71.804            590        4209
+  dynamic    prior  hod_hh3  p10           0.052                0.307                0.087          1.189      70.243            590        4209
+  dynamic    prior  hod_hh3  p25           0.035                0.424                0.110          0.851      46.654            590        4209
+  dynamic    prior  hod_hh3  p40           0.025                0.506                0.130          0.666      41.323            590        4209
+  dynamic    prior  hod_hh3  p50           0.021                0.555                0.138          0.575      40.383            590        4209
+  dynamic    prior  hod_hh3  p60           0.017                0.606                0.147          0.497      40.959            590        4209
+  dynamic    prior  hod_hh3  p75           0.012                0.755                0.200          0.309      43.542            590        4209
+  dynamic    prior  hod_hh3  p90           0.008                0.824                0.274          0.213      45.326            590        4209
+  dynamic    prior  hod_hh3 mean           0.020                0.687                0.138          0.414      68.570            590        4209
+  dynamic    prior   hod_hh  p10           0.047                0.340                0.094          1.082      72.273            590        4209
+  dynamic    prior   hod_hh  p25           0.033                0.435                0.118          0.822      47.486            590        4209
+  dynamic    prior   hod_hh  p40           0.025                0.509                0.135          0.660      42.594            590        4209
+  dynamic    prior   hod_hh  p50           0.021                0.558                0.137          0.575      41.294            590        4209
+  dynamic    prior   hod_hh  p60           0.017                0.600                0.142          0.507      41.930            590        4209
+  dynamic    prior   hod_hh  p75           0.013                0.745                0.181          0.326      44.215            590        4209
+  dynamic    prior   hod_hh  p90           0.009                0.810                0.272          0.233      44.613            590        4209
+  dynamic    prior   hod_hh mean           0.020                0.684                0.137          0.420      68.357            590        4209
+
+Constant-RHS check (hod_hh3):
+rhs_class training    pool stat  flow_cut_share  loose_binding_share  bound_but_off_share  binding_ratio  median_mae  n_constraints  n_holdouts
+ constant      all hod_hh3  p10             0.0                  0.0                  0.0          2.268         0.0            218        1947
+ constant      all hod_hh3  p25             0.0                  0.0                  0.0          2.268         0.0            218        1947
+ constant      all hod_hh3  p40             0.0                  0.0                  0.0          2.268         0.0            218        1947
+ constant      all hod_hh3  p50             0.0                  0.0                  0.0          2.268         0.0            218        1947
+ constant      all hod_hh3  p60             0.0                  0.0                  0.0          2.268         0.0            218        1947
+ constant      all hod_hh3  p75             0.0                  0.0                  0.0          2.268         0.0            218        1947
+ constant      all hod_hh3  p90             0.0                  0.0                  0.0          2.268         0.0            218        1947
+ constant      all hod_hh3 mean             0.0                  0.0                  0.0          2.268         0.0            218        1947
+ constant    prior hod_hh3  p10             0.0                  0.0                  0.0          2.177         0.0            218        1740
+ constant    prior hod_hh3  p25             0.0                  0.0                  0.0          2.177         0.0            218        1740
+ constant    prior hod_hh3  p40             0.0                  0.0                  0.0          2.177         0.0            218        1740
+ constant    prior hod_hh3  p50             0.0                  0.0                  0.0          2.177         0.0            218        1740
+ constant    prior hod_hh3  p60             0.0                  0.0                  0.0          2.177         0.0            218        1740
+ constant    prior hod_hh3  p75             0.0                  0.0                  0.0          2.177         0.0            218        1740
+ constant    prior hod_hh3  p90             0.0                  0.0                  0.0          2.177         0.0            218        1740
+ constant    prior hod_hh3 mean             0.0                  0.0                  0.0          2.177         0.0            218        1740
+
+===== sameset =====
+Same-set check: 590 constraints, 35576 invocation rows (12921 open-ended)
+  100/590 (0.9 min)
+  200/590 (1.9 min)
+  300/590 (3.1 min)
+  400/590 (4.0 min)
+  500/590 (4.9 min)
+
+Episodes: 4995; with no set found: 0. Constraints with 1 signature: 238, 2+: 352
+Spread of episode median RHS explained by signature, adjusted R2, all episodes: mean 11%, median 5% over 241 constraints
+Spread of episode median RHS explained by signature, R2, repeated signatures only: mean 27%, median 27% over 107 constraints
+                   variant stat  n_holdouts  n_constraints  test_hours  flow_cut_share  loose_binding_share  binding_ratio  median_mae
+                       all  p25        3508            525    260196.0           0.051                0.405          0.873      43.214
+                       all  p40        3508            525    260196.0           0.035                0.515          0.643      40.507
+                       all  p50        3508            525    260196.0           0.028                0.583          0.535      39.881
+                       all  p75        3508            525    260196.0           0.014                0.738          0.299      43.692
+                      same  p25        3508            525    260196.0           0.053                0.432          0.890      42.415
+                      same  p40        3508            525    260196.0           0.037                0.534          0.661      39.838
+                      same  p50        3508            525    260196.0           0.030                0.592          0.562      38.966
+                      same  p75        3508            525    260196.0           0.016                0.719          0.344      43.995
+                    shares  p25        3508            525    260196.0           0.051                0.404          0.881      43.011
+                    shares  p40        3508            525    260196.0           0.036                0.511          0.651      38.275
+                    shares  p50        3508            525    260196.0           0.029                0.572          0.549      38.072
+                    shares  p75        3508            525    260196.0           0.014                0.726          0.311      43.077
+  all (where other exists)  p25        1303            189     56832.0           0.035                0.323          0.779      13.000
+  all (where other exists)  p40        1303            189     56832.0           0.024                0.431          0.602      12.907
+  all (where other exists)  p50        1303            189     56832.0           0.018                0.515          0.498      13.000
+  all (where other exists)  p75        1303            189     56832.0           0.009                0.712          0.268       9.004
+other (where other exists)  p25        1303            189     56832.0           0.033                0.508          0.618      17.000
+other (where other exists)  p40        1303            189     56832.0           0.026                0.569          0.508      16.026
+other (where other exists)  p50        1303            189     56832.0           0.023                0.599          0.465      15.000
+other (where other exists)  p75        1303            189     56832.0           0.015                0.686          0.337      14.026

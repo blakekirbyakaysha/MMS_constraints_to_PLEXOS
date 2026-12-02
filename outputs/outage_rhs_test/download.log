@@ -1,0 +1,158 @@
+
+===== population =====
+NOS read 2026-11-30 17:02. Outage sets: 1461 in history window, 131 in forward book
+Constraints in those sets: 8885
+After exclusions: 7122 (1763 excluded)
+
+Not excluded: 7122. By kind:
+kind
+outage_only      6994
+also_standing      99
+no_history         29
+                                  group rhs_type episodes  constraints  bound  bound_2plus_bound_episodes  invoked_hours  binding_hours
+                               test set      all        0          877      0                           0              0              0
+                               test set      all        1         1903    386                           0         319885           4240
+                               test set      all      2-3         1523    348                         149         178313           4020
+                               test set      all      4-9         1904    561                         369         809058          12592
+                               test set      all      10+          785    384                         318         786157          22924
+            forward book (not excluded)      all        0           42      0                           0              0              0
+            forward book (not excluded)      all        1           51      9                           0          41533             20
+            forward book (not excluded)      all      2-3          135     38                          11          28559            634
+            forward book (not excluded)      all      4-9          386    109                          63         119335           1940
+            forward book (not excluded)      all      10+          199    101                          88         259735           7579
+forward book, outage-only or no history      all        0           42      0                           0              0              0
+forward book, outage-only or no history      all        1           51      9                           0          41533             20
+forward book, outage-only or no history      all      2-3          135     38                          11          28559            634
+forward book, outage-only or no history      all      4-9          386    109                          63         119335           1940
+forward book, outage-only or no history      all      10+          193     96                          84         254711           6879
+
+By RHS type (all episode counts):
+                                                   constraints  bound  bound_2plus_bound_episodes  binding_hours
+group                                   rhs_type                                                                
+forward book (not excluded)             all                813    257                         162          10173
+                                        constants           93     27                          22           3410
+                                        dynamic            661    211                         129           4406
+                                        fixed               59     19                          11           2358
+forward book, outage-only or no history all                807    252                         158           9473
+                                        constants           92     26                          21           2802
+                                        dynamic            657    208                         127           4388
+                                        fixed               58     18                          10           2282
+test set                                all               6992   1679                         836          43776
+                                        constants          792    262                         167          13340
+                                        dynamic           5782   1301                         611          26979
+                                        fixed              418    116                          58           3458
+
+Fixed/constants with history: 1064; RHS constant in dispatch for 1044
+
+===== download =====
+Downloading 1449 constraints: 108 month x chunk queries
+  [1/108] 202412_6728d60681.csv: 139013 rows, 14s (elapsed 0 min)
+  [2/108] 202412_fe05eddcb6.csv: 79504 rows, 13s (elapsed 0 min)
+  [3/108] 202412_5254ae4aa6.csv: 201206 rows, 14s (elapsed 0 min)
+  [4/108] 202412_c23b9354f2.csv: 3420 rows, 6s (elapsed 0 min)
+  [5/108] 202501_89e6557843.csv: 99950 rows, 7s (elapsed 0 min)
+  [6/108] 202501_957bb537ef.csv: 124980 rows, 7s (elapsed 0 min)
+  [7/108] 202501_ee541f621d.csv: 65297 rows, 7s (elapsed 0 min)
+  [8/108] 202501_be9d2c0985.csv: 107412 rows, 7s (elapsed 0 min)
+  [9/108] 202502_cccd621a06.csv: 89227 rows, 6s (elapsed 0 min)
+  [10/108] 202502_e54c4e29e1.csv: 51009 rows, 6s (elapsed 1 min)
+  [11/108] 202502_60bac95db0.csv: 160769 rows, 6s (elapsed 1 min)
+  [12/108] 202502_884586cff5.csv: 10842 rows, 5s (elapsed 1 min)
+  [13/108] 202503_c3a5167ed7.csv: 101057 rows, 7s (elapsed 1 min)
+  [14/108] 202503_6d3600d0d5.csv: 102101 rows, 6s (elapsed 1 min)
+  [15/108] 202503_8c0ae7885c.csv: 203118 rows, 7s (elapsed 1 min)
+  [16/108] 202503_07aa6cee17.csv: 32390 rows, 6s (elapsed 1 min)
+  [17/108] 202503_eede4c6451.csv: 55567 rows, 6s (elapsed 1 min)
+  [18/108] 202504_40dc9b8fc4.csv: 98076 rows, 6s (elapsed 1 min)
+  [19/108] 202504_6e1f1ca68f.csv: 180761 rows, 7s (elapsed 1 min)
+  [20/108] 202504_5f95ed8688.csv: 35327 rows, 6s (elapsed 1 min)
+  [21/108] 202504_2efe751d08.csv: 33520 rows, 6s (elapsed 1 min)
+  [22/108] 202505_5ce05b5b42.csv: 75549 rows, 7s (elapsed 1 min)
+  [23/108] 202505_cf51406859.csv: 65036 rows, 7s (elapsed 1 min)
+  [24/108] 202505_92caaa49a6.csv: 171721 rows, 7s (elapsed 1 min)
+  [25/108] 202505_f805d56796.csv: 86406 rows, 7s (elapsed 1 min)
+  [26/108] 202505_e9cbc27f3f.csv: 56811 rows, 6s (elapsed 1 min)
+  [27/108] 202505_a3a2f1634c.csv: 4226 rows, 6s (elapsed 1 min)
+  [28/108] 202506_1122c12004.csv: 95495 rows, 6s (elapsed 1 min)
+  [29/108] 202506_2e22fafa99.csv: 219361 rows, 7s (elapsed 1 min)
+  [30/108] 202506_98131e2316.csv: 227004 rows, 7s (elapsed 1 min)
+  [31/108] 202506_71a470ee6b.csv: 60835 rows, 6s (elapsed 1 min)
+  [32/108] 202507_63d7018d56.csv: 98825 rows, 7s (elapsed 1 min)
+  [33/108] 202507_5cff3ac073.csv: 244368 rows, 8s (elapsed 1 min)
+  [34/108] 202507_43051b72f1.csv: 156952 rows, 8s (elapsed 1 min)
+  [35/108] 202507_e63bb74e59.csv: 3462 rows, 6s (elapsed 1 min)
+  [36/108] 202508_bb96eaf848.csv: 78242 rows, 7s (elapsed 1 min)
+  [37/108] 202508_6d7385a586.csv: 79533 rows, 7s (elapsed 2 min)
+  [38/108] 202508_8c17bd5435.csv: 268564 rows, 8s (elapsed 2 min)
+  [39/108] 202508_035d615831.csv: 29062 rows, 6s (elapsed 2 min)
+  [40/108] 202508_c42dd2e095.csv: 11038 rows, 6s (elapsed 2 min)
+  [41/108] 202509_baf0dab788.csv: 155355 rows, 7s (elapsed 2 min)
+  [42/108] 202509_a198e1d84b.csv: 170334 rows, 7s (elapsed 2 min)
+  [43/108] 202509_5255770d02.csv: 162737 rows, 7s (elapsed 2 min)
+  [44/108] 202509_8672c94d72.csv: 126198 rows, 7s (elapsed 2 min)
+  [45/108] 202510_568753e021.csv: 136966 rows, 7s (elapsed 2 min)
+  [46/108] 202510_51c3990e6d.csv: 123853 rows, 7s (elapsed 2 min)
+  [47/108] 202510_eda7427072.csv: 75496 rows, 7s (elapsed 2 min)
+  [48/108] 202510_2fbc121082.csv: 9346 rows, 6s (elapsed 2 min)
+  [49/108] 202511_3d33a08638.csv: 100419 rows, 7s (elapsed 2 min)
+  [50/108] 202511_a68ae2fac2.csv: 98853 rows, 7s (elapsed 2 min)
+  [51/108] 202511_55cb6b2592.csv: 45035 rows, 6s (elapsed 2 min)
+  [52/108] 202511_f7b38780a2.csv: 29007 rows, 6s (elapsed 2 min)
+  [53/108] 202512_bde3855010.csv: 100074 rows, 7s (elapsed 2 min)
+  [54/108] 202512_d55251c3f2.csv: 65066 rows, 6s (elapsed 2 min)
+  [55/108] 202512_1ed9127127.csv: 10309 rows, 6s (elapsed 2 min)
+  [56/108] 202601_bb5c1dbdf9.csv: 118276 rows, 7s (elapsed 2 min)
+  [57/108] 202601_a4dab7cbae.csv: 16910 rows, 6s (elapsed 2 min)
+  [58/108] 202601_95416048a7.csv: 84766 rows, 7s (elapsed 2 min)
+  [59/108] 202602_a69c149d1d.csv: 75745 rows, 6s (elapsed 2 min)
+  [60/108] 202602_491957b644.csv: 54139 rows, 6s (elapsed 2 min)
+  [61/108] 202602_c6d34ffa5d.csv: 6249 rows, 5s (elapsed 2 min)
+  [62/108] 202603_24ed59e553.csv: 151921 rows, 8s (elapsed 2 min)
+  [63/108] 202603_60717e6a79.csv: 109816 rows, 7s (elapsed 2 min)
+  [64/108] 202603_b208562f96.csv: 37637 rows, 7s (elapsed 2 min)
+  [65/108] 202603_a964e21acb.csv: 7872 rows, 6s (elapsed 3 min)
+  [66/108] 202604_937256e315.csv: 129071 rows, 8s (elapsed 3 min)
+  [67/108] 202604_cf4a02f801.csv: 106701 rows, 7s (elapsed 3 min)
+  [68/108] 202604_ef52e57052.csv: 87619 rows, 7s (elapsed 3 min)
+  [69/108] 202604_6af4894e55.csv: 22337 rows, 7s (elapsed 3 min)
+  [70/108] 202605_3149ec23a9.csv: 156078 rows, 8s (elapsed 3 min)
+  [71/108] 202605_9711ef0d8d.csv: 115775 rows, 8s (elapsed 3 min)
+  [72/108] 202605_f0923ce4b2.csv: 72497 rows, 7s (elapsed 3 min)
+  [73/108] 202605_3fd478608d.csv: 80220 rows, 7s (elapsed 3 min)
+  [74/108] 202606_4cd658814a.csv: 117535 rows, 8s (elapsed 3 min)
+  [75/108] 202606_1c5f4c12e5.csv: 87795 rows, 7s (elapsed 3 min)
+  [76/108] 202606_5aa3a0e8fa.csv: 93879 rows, 7s (elapsed 3 min)
+  [77/108] 202606_690cc59c26.csv: 66040 rows, 7s (elapsed 3 min)
+  [78/108] 202606_1262ab3d65.csv: 73255 rows, 7s (elapsed 3 min)
+  [79/108] 202607_a1a2094818.csv: 173533 rows, 8s (elapsed 3 min)
+  [80/108] 202607_431525cd0d.csv: 66461 rows, 7s (elapsed 3 min)
+  [81/108] 202607_11057b22e2.csv: 88642 rows, 7s (elapsed 3 min)
+  [82/108] 202607_bf9e07eb70.csv: 147259 rows, 7s (elapsed 3 min)
+  [83/108] 202607_dc5f0f770b.csv: 49224 rows, 7s (elapsed 3 min)
+  [84/108] 202607_c8e190f359.csv: 5439 rows, 6s (elapsed 3 min)
+  [85/108] 202608_3237c8aed8.csv: 174194 rows, 8s (elapsed 3 min)
+  [86/108] 202608_0d2b311a36.csv: 164167 rows, 7s (elapsed 3 min)
+  [87/108] 202608_3818ee912e.csv: 92024 rows, 7s (elapsed 3 min)
+  [88/108] 202608_dd3328032a.csv: 47092 rows, 7s (elapsed 3 min)
+  [89/108] 202608_2fb931a4d2.csv: 61982 rows, 7s (elapsed 3 min)
+  [90/108] 202609_df2d922490.csv: 83826 rows, 7s (elapsed 3 min)
+  [91/108] 202609_c30312374d.csv: 84816 rows, 7s (elapsed 4 min)
+  [92/108] 202609_a47f5044f3.csv: 105390 rows, 7s (elapsed 4 min)
+  [93/108] 202609_77b566fbd3.csv: 87660 rows, 7s (elapsed 4 min)
+  [94/108] 202609_ad0032a4fe.csv: 39431 rows, 6s (elapsed 4 min)
+  [95/108] 202609_1749e4c484.csv: 41304 rows, 7s (elapsed 4 min)
+  [96/108] 202609_16218e358d.csv: 80279 rows, 7s (elapsed 4 min)
+  [97/108] 202610_6ae5b3079a.csv: 206285 rows, 8s (elapsed 4 min)
+  [98/108] 202610_cc9f7e163e.csv: 82445 rows, 7s (elapsed 4 min)
+  [99/108] 202610_6a7cb2f81d.csv: 74672 rows, 7s (elapsed 4 min)
+  [100/108] 202610_602411f9de.csv: 60497 rows, 7s (elapsed 4 min)
+  [101/108] 202610_83e337d038.csv: 33047 rows, 7s (elapsed 4 min)
+  [102/108] 202610_9cffbe9f27.csv: 51403 rows, 7s (elapsed 4 min)
+  [103/108] 202611_9369997ba2.csv: 220410 rows, 8s (elapsed 4 min)
+  [104/108] 202611_ebb9b69ad3.csv: 70731 rows, 7s (elapsed 4 min)
+  [105/108] 202611_8276883e62.csv: 44579 rows, 6s (elapsed 4 min)
+  [106/108] 202611_5b516ae819.csv: 195229 rows, 8s (elapsed 4 min)
+  [107/108] 202611_6c8bc7b7df.csv: 111394 rows, 7s (elapsed 4 min)
+  [108/108] 202611_72b362f367.csv: 33069 rows, 6s (elapsed 4 min)
+Splitting into one file per constraint
+Done: 1449 constraints, 10064701 rows. Rows vs daily counts: 0 constraints differ (max |diff| 0)

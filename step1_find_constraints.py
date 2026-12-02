@@ -26,6 +26,7 @@ SYSTEM_NORMAL_DESC_PATTERNS = [       # matched against DESCRIPTION, case-insens
 ]
 EXCLUDE_ID_PATTERNS = [               # matched against GENCONID, case-insensitive
     r"^#", r"^F_", r"DATASNAP",       # unit-specific, FCAS, test constraints
+    r"^DSNAP",                        # data-snapshot test constraints ("NEVER TO BIND")
     r"TEST",                          # upgrade-testing constraints (e.g. VS_600_TEST)
     r"ROC",                           # rate-of-change and ROCOF frequency constraints
     r"QLIM", r"BANSF",                # Musselroe / Bannerton unit limits

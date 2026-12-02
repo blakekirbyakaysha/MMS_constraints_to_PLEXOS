@@ -1,0 +1,61 @@
+group,rhs_type,episodes,constraints,bound,bound_2plus_bound_episodes,invoked_hours,binding_hours
+test set,all,0,877,0,0,0,0
+test set,all,1,1903,386,0,319885,4240
+test set,all,2-3,1523,348,149,178313,4020
+test set,all,4-9,1904,561,369,809058,12592
+test set,all,10+,785,384,318,786157,22924
+test set,constants,0,82,0,0,0,0
+test set,constants,1,208,46,0,8703,232
+test set,constants,2-3,189,49,26,28294,551
+test set,constants,4-9,179,75,54,42016,3935
+test set,constants,10+,134,92,87,79927,8622
+test set,dynamic,0,705,0,0,0,0
+test set,dynamic,1,1569,307,0,266968,3886
+test set,dynamic,2-3,1261,281,114,142728,3313
+test set,dynamic,4-9,1633,450,291,743540,7610
+test set,dynamic,10+,614,263,206,682549,12170
+test set,fixed,0,90,0,0,0,0
+test set,fixed,1,126,33,0,44214,123
+test set,fixed,2-3,73,18,9,7291,156
+test set,fixed,4-9,92,36,24,23502,1047
+test set,fixed,10+,37,29,25,23681,2132
+forward book (not excluded),all,0,42,0,0,0,0
+forward book (not excluded),all,1,51,9,0,41533,20
+forward book (not excluded),all,2-3,135,38,11,28559,634
+forward book (not excluded),all,4-9,386,109,63,119335,1940
+forward book (not excluded),all,10+,199,101,88,259735,7579
+forward book (not excluded),constants,0,7,0,0,0,0
+forward book (not excluded),constants,1,4,0,0,201,0
+forward book (not excluded),constants,2-3,10,5,2,3296,69
+forward book (not excluded),constants,4-9,39,9,7,10166,103
+forward book (not excluded),constants,10+,33,13,13,42803,3238
+forward book (not excluded),dynamic,0,25,0,0,0,0
+forward book (not excluded),dynamic,1,37,8,0,36765,20
+forward book (not excluded),dynamic,2-3,112,31,8,24249,528
+forward book (not excluded),dynamic,4-9,335,95,55,103863,1446
+forward book (not excluded),dynamic,10+,152,77,66,202796,2412
+forward book (not excluded),fixed,0,10,0,0,0,0
+forward book (not excluded),fixed,1,10,1,0,4567,0
+forward book (not excluded),fixed,2-3,13,2,1,1014,37
+forward book (not excluded),fixed,4-9,12,5,1,5306,391
+forward book (not excluded),fixed,10+,14,11,9,14135,1930
+"forward book, outage-only or no history",all,0,42,0,0,0,0
+"forward book, outage-only or no history",all,1,51,9,0,41533,20
+"forward book, outage-only or no history",all,2-3,135,38,11,28559,634
+"forward book, outage-only or no history",all,4-9,386,109,63,119335,1940
+"forward book, outage-only or no history",all,10+,193,96,84,254711,6879
+"forward book, outage-only or no history",constants,0,7,0,0,0,0
+"forward book, outage-only or no history",constants,1,4,0,0,201,0
+"forward book, outage-only or no history",constants,2-3,10,5,2,3296,69
+"forward book, outage-only or no history",constants,4-9,39,9,7,10166,103
+"forward book, outage-only or no history",constants,10+,32,12,12,40986,2630
+"forward book, outage-only or no history",dynamic,0,25,0,0,0,0
+"forward book, outage-only or no history",dynamic,1,37,8,0,36765,20
+"forward book, outage-only or no history",dynamic,2-3,112,31,8,24249,528
+"forward book, outage-only or no history",dynamic,4-9,335,95,55,103863,1446
+"forward book, outage-only or no history",dynamic,10+,148,74,64,201025,2394
+"forward book, outage-only or no history",fixed,0,10,0,0,0,0
+"forward book, outage-only or no history",fixed,1,10,1,0,4567,0
+"forward book, outage-only or no history",fixed,2-3,13,2,1,1014,37
+"forward book, outage-only or no history",fixed,4-9,12,5,1,5306,391
+"forward book, outage-only or no history",fixed,10+,13,10,8,12700,1854

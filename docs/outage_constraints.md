@@ -1,6 +1,6 @@
 # Planned-outage constraints: Phase 0 (checks before building)
 
-Status (2026-12-02): Phase 0 checks are done. Nothing for outage constraints is built yet. The work is analysis only, plus one change to step1 (see "Change to step1" below).
+Status (2026-12-02): **Phase 0 is closed** (checks done, results accepted). Nothing for outage constraints is built yet; the next stage is the RHS approach (see Next steps). The work is analysis only, plus one change to step1 (see "Change to step1" below).
 
 ## What this is for
 

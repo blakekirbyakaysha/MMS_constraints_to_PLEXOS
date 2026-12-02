@@ -9,6 +9,7 @@ Stages (run one or more by name, e.g. `python -u outage_rhs_test.py population`)
     download    5-minute RHS / LHS / marginal value for the constraints the tests need (cache/outage_rhs/rhs/).
     holdout     Hold out one episode at a time; score hour-of-day profiles (pools x stats) built from the rest.
                 Writes holdout_scores.csv.gz, holdout_tradeoff.csv / .png.
+    sameset     Does the RHS depend on which outage set switched the constraint on? Writes sameset_*.csv.
 
 Definitions
     Test set      Constraints in a NOS outage set over the HISTORY window, after step1's exclusions and FCAS rule,
@@ -391,14 +392,19 @@ def hod_profile(train_hh, pool, stat):
     """12 x 48 profile (month, hh, value) with the same value in every month, from the pooled half-hours of day.
 
     Same rules as rhs_methods.profile: "no limit" half-hours stay in as NO_LIMIT_VALUE for percentiles and are left
-    out of the mean. Half-hours with nothing in their pool are NaN (score_profile drops them).
+    out of the mean. Half-hours with nothing in their pool are filled from the next coarser pool.
     """
     d = train_hh[~train_hh["no_limit"]] if stat == "mean" else train_hh
-    by_hh = {h: v for h, v in d.groupby("hh")["rhs"]}
-    vals = []
-    for h in range(1, 49):
-        arrays = [by_hh[k].to_numpy() for k in HOD_POOLS[pool](h) if k in by_hh]
-        vals.append(rm.stat_of(np.concatenate(arrays), stat) if arrays else np.nan)
+    by_hh = {h: v.to_numpy() for h, v in d.groupby("hh")["rhs"]}
+    vals = [np.nan] * 48
+    # Half-hours with nothing in their pool are filled from the next coarser pool (as a build would have to),
+    # so every pool is scored on the same hours.
+    for p in list(HOD_POOLS)[list(HOD_POOLS).index(pool)::-1]:
+        for h in range(1, 49):
+            if np.isnan(vals[h - 1]):
+                arrays = [by_hh[k] for k in HOD_POOLS[p](h) if k in by_hh]
+                if arrays:
+                    vals[h - 1] = rm.stat_of(np.concatenate(arrays), stat)
     return pd.DataFrame({"month": np.repeat(np.arange(1, 13), 48), "hh": np.tile(np.arange(1, 49), 12),
                          "value": np.tile(vals, 12)})
 
@@ -490,7 +496,163 @@ def summarise_holdout(sc):
                   "loose_binding_share", "binding_ratio", "median_mae", "n_constraints"]].round(3).to_string(index=False))
 
 
-STAGES = {"population": population, "download": download, "holdout": holdout}
+# =============================================================================
+# STAGE: SAMESET
+# Does a constraint's RHS depend on which outage set switched it on? Each episode gets a signature: the sets that
+# contain the constraint and were switched on during it. The held-out episodes are scored with profiles from
+# (all) every other episode, (same) other episodes with the same signature, (shares) other episodes sharing at least
+# one set, (other) episodes sharing no set. Only held-out episodes that have a same-signature episode are compared.
+# =============================================================================
+SAMESET_POOL = "hod_hh3"
+SAMESET_STATS = ["p25", "p40", "p50", "p75"]
+OPEN_END_YEAR = 2200          # GENCONSETINVOKE end year 9999 is stored as this (open-ended rows)
+
+
+def invocations():
+    """GENCONSETINVOKE rows (non-intervention) overlapping the history window, for every set in genconset.csv."""
+    def fetch():
+        df = q.run_query(f"""SELECT GENCONSETID, STARTINTERVALDATETIME S, ENDINTERVALDATETIME E FROM mms.genconsetinvoke
+            WHERE INTERVENTION = 'N' AND ENDINTERVALDATETIME >= '{HISTORY_START:%Y-%m-%d}'
+                  AND STARTINTERVALDATETIME < '{HISTORY_END:%Y-%m-%d}'""")
+        for c in ("S", "E"):
+            df[c] = df[c].astype(str).str.replace("^9999", str(OPEN_END_YEAR), regex=True)
+        return df
+    inv = cached_csv("invoke", fetch)
+    for c in ("S", "E"):
+        inv[c] = pd.to_datetime(inv[c], errors="coerce")
+    inv = inv.dropna(subset=["S", "E"])
+    inv["open_ended"] = inv["E"].dt.year >= OPEN_END_YEAR
+    return inv
+
+
+def episode_table(df_hh, inv_g):
+    """One row per episode: span, finite-RHS median, signature (sets switched on during it; open-ended rows only if
+    no closed row overlaps, since open-ended rows can outlive the real invocation)."""
+    t = df_hh["date"] + pd.to_timedelta((df_hh["hh"] - 1) * 30, unit="min")
+    d = df_hh.assign(t=t)
+    rows = []
+    for e, g in d.groupby("EP"):
+        s, en = g["t"].min(), g["t"].max() + pd.Timedelta(minutes=30)
+        ov = inv_g[(inv_g["S"] < en) & (inv_g["E"] > s)]
+        closed = ov[~ov["open_ended"]]
+        sig = tuple(sorted(set((closed if len(closed) else ov)["GENCONSETID"])))
+        fin = g.loc[~g["no_limit"], "rhs"]
+        rows.append({"EP": e, "start": s, "end": en, "signature": "|".join(sig) if sig else "(none)",
+                     "sets": set(sig), "rhs_median": fin.median() if len(fin) else np.nan, "hours": len(g) * 0.5})
+    return pd.DataFrame(rows)
+
+
+def sameset_one(args):
+    genconid, sense, inv_g = args
+    df_hh = with_episodes(rm.prepare_half_hours(load_rhs(genconid)))
+    ept = episode_table(df_hh, inv_g)
+    eps = ept["EP"].to_numpy()
+    out_eps = ept.drop(columns="sets").assign(GENCONID=genconid)
+    if len(eps) < 2:
+        return [], out_eps
+    held = eps[np.unique(np.linspace(0, len(eps) - 1, min(MAX_HOLDOUTS, len(eps))).round().astype(int))]
+    rows = []
+    for e in held:
+        me = ept[ept["EP"] == e].iloc[0]
+        others = ept[ept["EP"] != e]
+        same = others[others["signature"] == me["signature"]]["EP"]
+        if me["signature"] == "(none)" or len(same) == 0:
+            continue
+        shares = others[others["sets"].apply(lambda s: bool(s & me["sets"]))]["EP"]
+        other = others[others["sets"].apply(lambda s: not (s & me["sets"]))]["EP"]
+        test = df_hh[df_hh["EP"] == e]
+        for variant, train_eps in [("all", others["EP"]), ("same", same), ("shares", shares), ("other", other)]:
+            if len(train_eps) == 0:
+                continue
+            train = df_hh[df_hh["EP"].isin(train_eps)]
+            for stat in SAMESET_STATS:
+                prof = hod_profile(train, SAMESET_POOL, stat)
+                if variant != "all":       # half-hours the subset never covered fall back to the all-episode profile
+                    prof["value"] = prof["value"].fillna(hod_profile(df_hh[df_hh["EP"] != e], SAMESET_POOL, stat)["value"])
+                r = raw_scores(prof, test, sense)
+                rows.append({"GENCONID": genconid, "sense": sense, "episode": int(e), "signature": me["signature"],
+                             "variant": variant, "n_train_episodes": len(train_eps), "stat": stat, **r})
+    return rows, out_eps
+
+
+def sameset():
+    pop = pd.read_csv(OUT_DIR / "population.csv")
+    t = pop[pop["in_test_set"] & (pop["n_bound_episodes"] >= 2) & (pop["CONSTRAINTTYPE"] != "=")]
+    gs = pd.read_csv(CACHE / "genconset.csv")[["GENCONSETID", "GENCONID"]].drop_duplicates()
+    inv = invocations()
+    gs = gs[gs["GENCONID"].isin(t["GENCONID"])]
+    inv_by = {g: inv[inv["GENCONSETID"].isin(d["GENCONSETID"])] for g, d in gs.groupby("GENCONID")}
+    empty = inv.iloc[:0]
+    jobs = [(g, s, inv_by.get(g, empty)) for g, s in zip(t["GENCONID"], t["CONSTRAINTTYPE"].fillna("<="))]
+    print(f"Same-set check: {len(jobs)} constraints, {len(inv)} invocation rows ({inv['open_ended'].sum()} open-ended)")
+    t0, rows, eps = time.time(), [], []
+    with ProcessPoolExecutor(HOLDOUT_WORKERS) as ex:
+        for k, (r, e) in enumerate(ex.map(sameset_one, jobs, chunksize=4), 1):
+            rows += r
+            eps.append(e)
+            if k % 100 == 0:
+                print(f"  {k}/{len(jobs)} ({(time.time() - t0) / 60:.1f} min)")
+    sc, ep = pd.DataFrame(rows), pd.concat(eps, ignore_index=True)
+    sc.to_csv(OUT_DIR / "sameset_scores.csv.gz", index=False)
+    ep.to_csv(OUT_DIR / "sameset_episodes.csv", index=False)
+    summarise_sameset(sc, ep)
+
+
+def summarise_sameset(sc, ep):
+    # 1. Episodes: how many have a signature, how many constraints have one signature only
+    sig = ep.groupby("GENCONID")["signature"].nunique()
+    print(f"\nEpisodes: {len(ep)}; with no set found: {(ep['signature'] == '(none)').sum()}. "
+          f"Constraints with 1 signature: {(sig == 1).sum()}, 2+: {(sig >= 2).sum()}")
+    # 2. Share of the spread in episode RHS level explained by signature (constraints with 2+ signatures, one repeated)
+    e = ep.dropna(subset=["rhs_median"])
+    e = e[e["signature"] != "(none)"]
+    ss_tot = ss_within = 0.0
+    n_used = 0
+    for g, d in e.groupby("GENCONID"):
+        counts = d["signature"].value_counts()
+        if len(counts) < 2 or counts.max() < 2:
+            continue
+        x = d["rhs_median"]
+        tot = ((x - x.mean()) ** 2).sum()
+        if tot <= 0:
+            continue
+        within = d.groupby("signature")["rhs_median"].transform(lambda v: v - v.mean()).pow(2).sum()
+        ss_tot += tot / tot            # each constraint weighs the same (its spread scaled to 1)
+        ss_within += within / tot
+        n_used += 1
+    if n_used:
+        print(f"Spread of episode median RHS explained by signature: {1 - ss_within / ss_tot:.0%} "
+              f"(mean over {n_used} constraints with 2+ signatures and a repeated one)")
+    # 3. Scores on the same held-out episodes
+    keys = ["GENCONID", "episode", "stat"]
+    have = sc[sc["variant"] == "same"][keys]
+    rows = []
+    for variant in ["all", "same", "shares"]:
+        v = sc[sc["variant"] == variant].merge(have, on=keys)
+        for stat, d in v.groupby("stat"):
+            rows.append({"variant": variant, "stat": stat, "n_holdouts": len(d), "n_constraints": d["GENCONID"].nunique(),
+                         "test_hours": d["test_hours"].sum(), "flow_cut_share": d["flow_cut_hours"].sum() / d["test_hours"].sum(),
+                         "loose_binding_share": d["loose_binding_hours"].sum() / d["binding_hours"].sum(),
+                         "binding_ratio": d["implied_binding_hours"].sum() / d["binding_hours"].sum(),
+                         "median_mae": d["mae"].median()})
+    # 'other' on its own episodes, against 'all' on the same episodes
+    o = sc[sc["variant"] == "other"][keys]
+    for variant in ["all", "other"]:
+        v = sc[sc["variant"] == variant].merge(o, on=keys)
+        for stat, d in v.groupby("stat"):
+            rows.append({"variant": f"{variant} (where other exists)", "stat": stat, "n_holdouts": len(d),
+                         "n_constraints": d["GENCONID"].nunique(), "test_hours": d["test_hours"].sum(),
+                         "flow_cut_share": d["flow_cut_hours"].sum() / d["test_hours"].sum(),
+                         "loose_binding_share": d["loose_binding_hours"].sum() / d["binding_hours"].sum(),
+                         "binding_ratio": d["implied_binding_hours"].sum() / d["binding_hours"].sum(),
+                         "median_mae": d["mae"].median()})
+    s = pd.DataFrame(rows)
+    s.to_csv(OUT_DIR / "sameset_summary.csv", index=False)
+    with pd.option_context("display.width", 220):
+        print(s.round(3).to_string(index=False))
+
+
+STAGES = {"population": population, "download": download, "holdout": holdout, "sameset": sameset}
 
 if __name__ == "__main__":
     for name in sys.argv[1:] or ["population"]:

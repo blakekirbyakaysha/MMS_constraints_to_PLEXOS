@@ -49,6 +49,28 @@ def first_match(text, patterns):
     return ""
 
 
+def outage_only_ids(ids, start, end):
+    """GENCONIDs whose every set invoked in (start, end] is an outage set (carried by a NOS outage in the window).
+
+    Such a constraint only applies during an outage, even if its name or description says NIL / "Out= Nil"
+    (e.g. Q>NIL_CPWU_CLWU_RAD in Q-NIL_BI_RADIAL, N^^N_6CGH_WGLT in N-X_6C_6G_6H). A constraint with at least one
+    invoked set that is not an outage set (e.g. N-NIL, or a new standing set such as L-PEC_NIL) is kept.
+    """
+    ids = sorted(set(ids))
+    in_list = lambda xs: ",".join("'" + str(g).replace("'", "''") + "'" for g in xs)
+    members = pd.concat([q.run_query(f"SELECT DISTINCT GENCONSETID, GENCONID FROM mms.genconset WHERE GENCONID IN ({in_list(ids[i:i + 200])})")
+                         for i in range(0, len(ids), 200)], ignore_index=True)
+    invoked = set(q.run_query(f"""SELECT DISTINCT GENCONSETID FROM mms.genconsetinvoke
+        WHERE INTERVENTION = 'N' AND STARTINTERVALDATETIME < '{end:%Y-%m-%d %H:%M:%S}'
+              AND ENDINTERVALDATETIME > '{start:%Y-%m-%d %H:%M:%S}'""")["GENCONSETID"])
+    outage_sets = set(q.run_query(f"""SELECT DISTINCT GENCONSETID FROM mms.network_outageconstraintset
+        WHERE STARTINTERVAL < '{end:%Y-%m-%d %H:%M:%S}' AND ENDINTERVAL > '{start:%Y-%m-%d %H:%M:%S}'""")["GENCONSETID"])
+    members = members[members["GENCONSETID"].isin(invoked)]
+    members["is_outage_set"] = members["GENCONSETID"].isin(outage_sets)
+    only = members.groupby("GENCONID")["is_outage_set"].all()
+    return set(only[only].index)
+
+
 def eligible_constraints(start, end):
     """Steps 1-4: system-normal, non-excluded constraints that bound in (start, end], ranked by binding hours.
 
@@ -70,6 +92,10 @@ def eligible_constraints(start, end):
     # 3. Filters (counts printed at each step)
     df = df[df["matched_on"] != ""]
     print(f"After system-normal test:      {len(df)}")
+    # A name or description saying NIL is not enough: drop constraints switched on only by outage sets
+    outage_only = outage_only_ids(df["GENCONID"], start, end)
+    df = df[~df["GENCONID"].isin(outage_only)]
+    print(f"After outage-set test:         {len(df)} ({len(outage_only)} dropped: switched on only by NOS outage sets)")
     excluded = df["GENCONID"].apply(lambda s: first_match(s, EXCLUDE_ID_PATTERNS) != "")
     df = df[~excluded]
     print(f"After exclude patterns:        {len(df)}")

@@ -35,6 +35,22 @@ Everything else (MMS constraint data, RHS and LHS history) is pulled from NEOpoi
 
 `step1b_compare_rankings.py` is only for revisiting how step1 ranks constraints (analysis only: it never writes the shortlist). It uses step1's own eligibility rules on two years: Y1 = the year before step1's window, Y2 = step1's window. It ranks with 12 methods (`RANKERS`: binding `hours` = the current method, capped and raw marginal value, distinct `days`, `recency`, `no_peak_month`, `congestion_value` = capped |MV| x |LHS|, a `composite`, and more), then backtests: rank on Y1, take the top N, and score on Y2 (`hours_captured`, `mv_captured`, `congestion_captured`, `interval_coverage`, `dead_picks`, `pct_of_oracle`, `stability`). `hours_captured` naturally favours the `hours` method and `mv_captured` favours `mv_capped`, so read the scores together. Outputs go to `outputs\ranking_test\`: `backtest_scores.csv`, `coverage_curve.png`, `selections_today.csv` (every method's rank for today), `changes_vs_current.csv` (what each method would add to or drop from your current ticks at N = step1's `TOP_N`) and `lhs_families.csv` (constraints with near-identical LHS that take turns binding; candidates to merge). Set `ASSET_DUIDS` to list constraints on our own units in `asset_constraints.csv`. Binding intervals and prices are cached in `cache\binding_intervals\` and `cache\prices\`. The first run takes about 20 minutes, and a rerun about 7 (mostly step1's monthly summaries).
 
+## Planned-outage constraints (in progress)
+Work to add the constraints that planned network outages switch on (from AEMO's Network Outage Schedule), for the next 2 months only. Phase 0 checks are done; nothing is built yet. What was tested, the results and the decisions are in [docs/outage_constraints.md](docs/outage_constraints.md). The analysis scripts are `outage_checks.py` (checks 1 and 3) and `outage_check_overlap.py` (check 2), with outputs in `outputs\outage_checks\`. They don't affect the system-normal build.
+
+## Folder map
+| Path | What it is |
+|---|---|
+| `step1_*.py` … `step4b_*.py` | The pipeline (see Run order). `mms_queries.py` (NEOpoint queries), `rhs_methods.py` and `writing_plexos_functions.py` are shared helpers. |
+| `outage_check*.py` | Planned-outage Phase 0 analysis (see above). |
+| `constraint_shortlist.csv`, `issues_ignore.csv`, `new_projects_located.csv`, `DUID PLEXOS mapping with BESS.xlsx` | Hand-edited inputs. |
+| `resources\` | Static source files (see Static data sources). |
+| `outputs\build\` | PLEXOS builds, one folder per run. `outputs\rhs_method_test\`, `outputs\ranking_test\`, `outputs\outage_checks\`: analysis outputs. |
+| `docs\` | Write-ups of analysis and decisions. |
+| `shortlist_history\` | Dated copy of `constraint_shortlist.csv`, saved by step1 before each rerun. |
+| `cache\` | Downloads (gitignored, safe to delete). |
+| `old\` | Superseded files kept for reference only; nothing reads them. |
+
 ## Outputs (in the build folder)
 - `PLEXOS_Memberships.csv`, `PLEXOS_Properties.csv`: import into PLEXOS. Properties point at the data file `AE Constraint RHS`.
 - `PLEXOS_RHS.csv`: the data file. Pattern format is `M1, P1` (with a space), as PLEXOS accepts.
@@ -58,7 +74,8 @@ The scripts do not know whether a PLEXOS object is scheduled or which line it is
 
 ## Decisions
 - Window: last 12 months. Rank by binding hours; top 75 pre-ticked (`TOP_N` in step1; raised from 50 after the step1b backtest); Sub-equations and unit-specific, FCAS, test and rate-of-change constraints excluded.
-- RHS: median of `roll3_hh1` pooling, 576 cells per constraint; "no limit" values kept (about 10,000 MW), no cap.
+- System normal = name contains `NIL`, or the description says Out = Nil, system normal or no outages; **and** not switched on only by NOS outage sets (`outage_only_ids` in step1, added 2026-12-02: some outage constraints have NIL names, e.g. Q>NIL_CPWU_CLWU_RAD).
+- RHS: P40 of `roll3_hh1` pooling (`RHS_METHOD`, `RHS_STAT` in step3), 576 cells per constraint; "no limit" values kept (about 10,000 MW), no cap.
 - Batteries are one PLEXOS object: Load coefficient = minus Generation coefficient. Scheduled loads (pumps) get `Pump Load Coefficient`.
 - New projects: proxy = nearest scheduled station within 25 km, reviewed by hand; location from Renewmap or the workbook.
 - Old notebook and the old RHS CSV are in `old\`.

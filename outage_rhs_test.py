@@ -7,6 +7,8 @@ Stages (run one or more by name, e.g. `python -u outage_rhs_test.py population`)
     population  Which constraints are in NOS outage sets, their RHS type, history and episodes.
                 Writes population.csv and population_summary.csv.
     download    5-minute RHS / LHS / marginal value for the constraints the tests need (cache/outage_rhs/rhs/).
+    holdout     Hold out one episode at a time; score hour-of-day profiles (pools x stats) built from the rest.
+                Writes holdout_scores.csv.gz, holdout_tradeoff.csv / .png.
 
 Definitions
     Test set      Constraints in a NOS outage set over the HISTORY window, after step1's exclusions and FCAS rule,
@@ -23,7 +25,7 @@ Definitions
 import hashlib
 import sys
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -31,6 +33,8 @@ import pandas as pd
 
 import mms_queries as q
 import outage_checks as oc
+import rhs_methods as rm
+import step2_test_rhs_methods as s2
 import step1_find_constraints as s1
 
 # =============================================================================
@@ -362,7 +366,131 @@ def load_rhs(genconid):
     return pd.read_csv(rhs_file(genconid), parse_dates=["SETTLEMENTDATE"])
 
 
-STAGES = {"population": population, "download": download}
+# =============================================================================
+# STAGE: HOLDOUT
+# For each constraint that bound in 2+ episodes: hold out one episode, build an hour-of-day profile from the
+# other episodes, score it on the held-out episode with step2's score_profile. Month is ignored: an outage
+# constraint's episodes are too sparse to fill months (see the "Start here" notes in the plan).
+# =============================================================================
+HOD_POOLS = {             # name -> half-hours (1..48) pooled into the value for half-hour h, across all months
+    "hod_flat": lambda h: range(1, 49),                                   # one value for the whole day
+    "hod_4h": lambda h: range((h - 1) // 8 * 8 + 1, (h - 1) // 8 * 8 + 9),  # 4-hour blocks
+    "hod_hh3": lambda h: [rm.wrap(h + d, 48) for d in (-1, 0, 1)],        # half-hour +-1 (48 wraps to 1)
+    "hod_hh": lambda h: [h],                                              # each half-hour on its own
+}
+HOLDOUT_STATS = ["p10", "p25", "p40", "p50", "p60", "p75", "p90", "mean"]
+HOLDOUT_PRIMARY = "hod_hh3"       # labelled in the trade-off chart
+MAX_HOLDOUTS = 20                 # held-out episodes per constraint at most (evenly spread), to bound run time
+HOLDOUT_WORKERS = 6
+HISTORY_YEARS = (HISTORY_END - HISTORY_START).days / 365.25
+RAW_KEYS = ["flow_cut_hours", "flow_cut_swamped_hours", "bound_but_off_hours", "flow_cut_mwh",
+            "loose_binding_hours", "loose_binding_mwh", "implied_binding_hours"]
+
+
+def hod_profile(train_hh, pool, stat):
+    """12 x 48 profile (month, hh, value) with the same value in every month, from the pooled half-hours of day.
+
+    Same rules as rhs_methods.profile: "no limit" half-hours stay in as NO_LIMIT_VALUE for percentiles and are left
+    out of the mean. Half-hours with nothing in their pool are NaN (score_profile drops them).
+    """
+    d = train_hh[~train_hh["no_limit"]] if stat == "mean" else train_hh
+    by_hh = {h: v for h, v in d.groupby("hh")["rhs"]}
+    vals = []
+    for h in range(1, 49):
+        arrays = [by_hh[k].to_numpy() for k in HOD_POOLS[pool](h) if k in by_hh]
+        vals.append(rm.stat_of(np.concatenate(arrays), stat) if arrays else np.nan)
+    return pd.DataFrame({"month": np.repeat(np.arange(1, 13), 48), "hh": np.tile(np.arange(1, 49), 12),
+                         "value": np.tile(vals, 12)})
+
+
+def with_episodes(df_hh):
+    """Add EP: runs of consecutive dates (a whole day missing starts a new episode), as in episodes()."""
+    dates = np.sort(df_hh["date"].unique())
+    ep = np.cumsum(np.r_[True, np.diff(dates).astype("timedelta64[D]").astype(int) > 1])
+    return df_hh.assign(EP=df_hh["date"].map(dict(zip(dates, ep))))
+
+
+def raw_scores(prof, test_hh, sense):
+    """score_profile, with its per-year rates turned back into hours / MWh over the held-out episode."""
+    s = s2.score_profile(prof, test_hh, sense)
+    n = len(test_hh.merge(prof, on=["month", "hh"]).dropna(subset=["value", "lhs"]))
+    back = n / s2.HOURS_PER_YEAR          # score_profile multiplies counts by HOURS_PER_YEAR / n
+    out = {k: (s[k] * back if pd.notna(s[k]) else np.nan) for k in RAW_KEYS}
+    for k in ["flow_cut_hours", "flow_cut_swamped_hours", "bound_but_off_hours", "loose_binding_hours", "implied_binding_hours"]:
+        out[k] = out[k] * 0.5 if pd.notna(out[k]) else np.nan     # counts of half-hours -> hours
+    for k in ["flow_cut_mwh", "loose_binding_mwh"]:
+        out[k] = out[k] * 0.5 if pd.notna(out[k]) else np.nan     # sum of MW over half-hours -> MWh
+    out.update(test_hours=n * 0.5, binding_hours=test_hh.loc[test_hh["lhs"].notna(), "binding_hh"].sum() * 0.5,
+               mae=s["mae"], bias=s["bias"], mae_binding=s["mae_binding"])
+    return out
+
+
+def holdout_one(args):
+    genconid, sense = args
+    df_hh = with_episodes(rm.prepare_half_hours(load_rhs(genconid)))
+    eps = np.sort(df_hh["EP"].unique())
+    if len(eps) < 2:
+        return []
+    held = eps[np.unique(np.linspace(0, len(eps) - 1, min(MAX_HOLDOUTS, len(eps))).round().astype(int))]
+    rows = []
+    for e in held:
+        train, test = df_hh[df_hh["EP"] != e], df_hh[df_hh["EP"] == e]
+        for pool in HOD_POOLS:
+            for stat in HOLDOUT_STATS:
+                r = raw_scores(hod_profile(train, pool, stat), test, sense)
+                rows.append({"GENCONID": genconid, "sense": sense, "episode": int(e), "n_episodes": len(eps),
+                             "test_start": test["date"].min(), "pool": pool, "stat": stat, **r})
+    return rows
+
+
+def holdout():
+    pop = pd.read_csv(OUT_DIR / "population.csv")
+    t = pop[pop["in_test_set"] & (pop["n_bound_episodes"] >= 2)]
+    jobs = list(zip(t["GENCONID"], t["CONSTRAINTTYPE"].fillna("<=")))
+    print(f"Hold-out test: {len(jobs)} constraints, {len(HOD_POOLS)} pools x {len(HOLDOUT_STATS)} stats")
+    t0, rows = time.time(), []
+    with ProcessPoolExecutor(HOLDOUT_WORKERS) as ex:
+        for k, r in enumerate(ex.map(holdout_one, jobs, chunksize=4), 1):
+            rows += r
+            if k % 50 == 0:
+                print(f"  {k}/{len(jobs)} ({(time.time() - t0) / 60:.1f} min)")
+    sc = pd.DataFrame(rows)
+    sc.to_csv(OUT_DIR / "holdout_scores.csv.gz", index=False)
+    summarise_holdout(sc)
+
+
+def summarise_holdout(sc):
+    """Totals across held-out episodes (so constraints weigh by their switched-on hours), per year of history.
+
+    Equality constraints are left out of the trade-off: they bind every interval, so any profile "cuts flow" almost
+    all the time whatever the statistic. Their totals go to holdout_equality.csv.
+    """
+    eq = sc[sc["sense"] == "="]
+    if len(eq):
+        e = eq.groupby(["pool", "stat"], sort=False)
+        (e[["flow_cut_hours", "flow_cut_mwh", "test_hours"]].sum() / HISTORY_YEARS).assign(
+            median_mae=e["mae"].median(), n_constraints=e["GENCONID"].nunique()).reset_index().to_csv(
+            OUT_DIR / "holdout_equality.csv", index=False)
+    sc = sc[sc["sense"] != "="]
+    print(f"Trade-off over {sc['GENCONID'].nunique()} constraints ({eq['GENCONID'].nunique()} equality constraints reported separately)")
+    g = sc.groupby(["pool", "stat"], sort=False)
+    tr = (g[RAW_KEYS + ["test_hours", "binding_hours"]].sum(min_count=1) / HISTORY_YEARS).add_prefix("total_")
+    tr["flow_cut_share"] = tr["total_flow_cut_hours"] / tr["total_test_hours"]
+    tr["loose_binding_share"] = tr["total_loose_binding_hours"] / tr["total_binding_hours"]
+    tr["binding_ratio"] = tr["total_implied_binding_hours"] / tr["total_binding_hours"]
+    tr["median_mae"] = g["mae"].median()
+    tr["n_constraints"] = g["GENCONID"].nunique()
+    tr["n_holdouts"] = g.size()
+    tr = tr.reset_index()
+    tr.to_csv(OUT_DIR / "holdout_tradeoff.csv", index=False)
+    s2.PRIMARY_METHOD = HOLDOUT_PRIMARY       # plot_tradeoff labels the P values of this pool
+    s2.plot_tradeoff(tr, OUT_DIR / "holdout_tradeoff.png")
+    with pd.option_context("display.width", 220):
+        print(tr[["pool", "stat", "total_flow_cut_hours", "total_loose_binding_hours", "flow_cut_share",
+                  "loose_binding_share", "binding_ratio", "median_mae", "n_constraints"]].round(3).to_string(index=False))
+
+
+STAGES = {"population": population, "download": download, "holdout": holdout}
 
 if __name__ == "__main__":
     for name in sys.argv[1:] or ["population"]:

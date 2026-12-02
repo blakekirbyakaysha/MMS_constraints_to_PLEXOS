@@ -10,6 +10,8 @@ Stages (run one or more by name, e.g. `python -u outage_rhs_test.py population`)
     holdout     Hold out one episode at a time; score hour-of-day profiles (pools x stats) built from the rest.
                 Writes holdout_scores.csv.gz, holdout_tradeoff.csv / .png.
     sameset     Does the RHS depend on which outage set switched the constraint on? Writes sameset_*.csv.
+    variants    Swamp handling (mix / on-off split), training selections (formula version, season, k most recent
+                earlier episodes = learning curve). Writes variants_scores.csv.gz, variants_summary.csv.
 
 Definitions
     Test set      Constraints in a NOS outage set over the HISTORY window, after step1's exclusions and FCAS rule,
@@ -18,10 +20,15 @@ Definitions
                   and belong to step2's test.
     Forward book  Constraints in sets of NOS outages due in [FORWARD_FROM, FORWARD_TO), keeping only the latest
                   record of each resubmission chain and the statuses in KEEP_STATUSES (decision 6).
-    Episode       A run of consecutive days with the constraint in dispatch. A whole day without it starts a new
-                  episode, so an outage switched on 07:00-16:00 each day for a week is one episode, not five.
+    Episode       A run of days with the constraint in dispatch, where gaps of up to EPISODE_GAP_DAYS whole days
+                  don't split it. So an outage switched on 07:00-16:00 each day for a week is one episode, and so is
+                  an outage paused over a weekend (otherwise hold-one-out trains on the other half of the same outage).
     RHS type      From the latest GENCONDATA version's GENERICCONSTRAINTRHS rows with SCOPE = 'DS': none = fixed,
                   only SPD_TYPE 'C' terms = constants, anything else = dynamic.
+    RHS class     "constant" if the RHS type is fixed / constants and the RHS never varied in dispatch over the
+                  history window, else "dynamic". Constant ones use their RHS exactly (method 1), so the profile tests
+                  score only dynamic ones; scoring constants with them flatters every result.
+    Test set      (in addition to the above) must have been in dispatch in the history window.
 """
 import hashlib
 import sys
@@ -47,6 +54,7 @@ FORWARD_FROM = pd.Timestamp("2026-12-01")    # forward book: sets due in this wi
 FORWARD_TO = pd.Timestamp("2027-02-01")      # (2-month horizon, decision 1)
 KEEP_STATUSES = ["SUBMIT", "RESUBMIT", "MTLTP", "STLTP", "PDLTP", "PTP", "PTR"]   # decision 6
 SENTINEL = 1e20                              # |RHS| at or above this is "no limit" (as rhs_methods.SENTINEL)
+EPISODE_GAP_DAYS = 3                         # whole days without the constraint that still don't split an episode
 EPISODE_BUCKETS = [(0, 0, "0"), (1, 1, "1"), (2, 3, "2-3"), (4, 9, "4-9"), (10, 10**9, "10+")]
 
 HERE = Path(__file__).resolve().parent
@@ -123,8 +131,9 @@ def members_between(gs, start, end):
 def rhs_types(gencon):
     """rhs_type per GENCONID (fixed / constants / dynamic) for its latest GENCONDATA version."""
     ids = sorted(gencon["GENCONID"])
-    rhs = cached_csv("rhs_terms", lambda: pd.concat(
-        [q.run_query(f"SELECT GENCONID, EFFECTIVEDATE, VERSIONNO, TERMID, SPD_ID, SPD_TYPE FROM mms.genericconstraintrhs "
+    rhs = cached_csv("rhs_terms_v2", lambda: pd.concat(
+        [q.run_query(f"SELECT GENCONID, EFFECTIVEDATE, VERSIONNO, TERMID, GROUPID, SPD_ID, SPD_TYPE, FACTOR, OPERATION, "
+                     f"DEFAULTVALUE, PARAMETERTERM1, PARAMETERTERM2, PARAMETERTERM3 FROM mms.genericconstraintrhs "
                      f"WHERE SCOPE = 'DS' AND GENCONID IN ({in_list(ids[i:i + 100])})") for i in range(0, len(ids), 100)],
         ignore_index=True))
     rhs["EFFECTIVEDATE"] = pd.to_datetime(rhs["EFFECTIVEDATE"])
@@ -138,6 +147,28 @@ def rhs_types(gencon):
     out = out.to_frame()
     out["rhs_rows_older_version_only"] = out.index.isin(older_only)
     return out.rename_axis("GENCONID").reset_index()
+
+
+FORMULA_COLS = ["TERMID", "GROUPID", "SPD_ID", "SPD_TYPE", "FACTOR", "OPERATION", "DEFAULTVALUE",
+                "PARAMETERTERM1", "PARAMETERTERM2", "PARAMETERTERM3"]
+
+
+def formula_change_dates():
+    """{GENCONID: sorted EFFECTIVEDATEs where the RHS formula really changed}. A new version whose terms (including
+    factors and operations) are identical to the previous version's is a version bump, not a change. The first
+    version's date counts as a change, so episodes before it fall in their own group."""
+    rhs = pd.read_csv(CACHE / "rhs_terms_v2.csv", parse_dates=["EFFECTIVEDATE"])
+    rhs = rhs[rhs["VERSIONNO"] == rhs.groupby(["GENCONID", "EFFECTIVEDATE"])["VERSIONNO"].transform("max")]
+    out = {}
+    for g, d in rhs.groupby("GENCONID"):
+        prev, dates = None, []
+        for date, v in d.groupby("EFFECTIVEDATE"):
+            sig = tuple(sorted(tuple(str(x) for x in r) for r in v[FORMULA_COLS].itertuples(index=False)))
+            if sig != prev:
+                dates.append(date)
+            prev = sig
+        out[g] = np.array(sorted(dates), dtype="datetime64[ns]")
+    return out
 
 
 def daily_history():
@@ -174,9 +205,9 @@ def daily_history():
 
 
 def episodes(daily):
-    """Per constraint: days, hours in dispatch and binding, episodes (runs of consecutive days), observed RHS range."""
+    """Per constraint: days, hours in dispatch and binding, episodes (see EPISODE_GAP_DAYS), observed RHS range."""
     d = daily.sort_values(["CONSTRAINTID", "D"]).copy()
-    new_run = d.groupby("CONSTRAINTID")["D"].diff().dt.days.fillna(99) > 1
+    new_run = d.groupby("CONSTRAINTID")["D"].diff().dt.days.fillna(99) > EPISODE_GAP_DAYS + 1
     d["EP"] = new_run.groupby(d["CONSTRAINTID"]).cumsum()
     ep = d.groupby(["CONSTRAINTID", "EP"], as_index=False).agg(NB=("NB", "sum"))
     per = d.groupby("CONSTRAINTID").agg(
@@ -242,14 +273,18 @@ def population():
     pop = pop.merge(gencon[["GENCONID", "CONSTRAINTTYPE", "CONSTRAINTVALUE", "DESCRIPTION"]], on="GENCONID", how="left")
     pop = pop.merge(rhs_types(gencon[gencon["GENCONID"].isin(ok)]), on="GENCONID", how="left")
     pop["rhs_constant_seen"] = (pop["rhs_max_seen"] - pop["rhs_min_seen"]).abs() < 0.01
+    varied = (pop["days_in_dispatch"] > 0) & ~pop["rhs_constant_seen"]
+    pop["rhs_class"] = np.where(pop["rhs_type"].isin(["fixed", "constants"]) & ~varied, "constant", "dynamic")
     pop["episode_bucket"] = pop["n_episodes"].apply(bucket)
 
     sl = pd.read_csv(s1.OUTPUT_FILE) if (HERE / s1.OUTPUT_FILE).exists() else pd.DataFrame(columns=["GENCONID", "include"])
     pop["ticked_system_normal"] = pop["GENCONID"].isin(sl.loc[sl["include"].astype(str).str.lower() == "y", "GENCONID"])
-    pop["in_test_set"] = (pop["excluded"] == "") & (pop["kind"] == "outage_only") & pop["in_history_sets"]
+    # outage_only_ids counts membership of any set version ever, so a constraint never in dispatch can be "outage_only"
+    pop["in_test_set"] = ((pop["excluded"] == "") & (pop["kind"] == "outage_only") & pop["in_history_sets"]
+                          & (pop["days_in_dispatch"] > 0))
 
     cols = ["GENCONID", "in_test_set", "in_forward_book", "kind", "excluded", "ticked_system_normal", "CONSTRAINTTYPE",
-            "rhs_type", "rhs_rows_older_version_only", "CONSTRAINTVALUE", "rhs_constant_seen", "rhs_min_seen", "rhs_max_seen",
+            "rhs_type", "rhs_class", "rhs_rows_older_version_only", "CONSTRAINTVALUE", "rhs_constant_seen", "rhs_min_seen", "rhs_max_seen",
             "days_in_dispatch", "invoked_hours", "binding_hours", "n_episodes", "n_bound_episodes", "episode_bucket",
             "first_day", "last_day", "in_history_sets", "forward_sets", "forward_windows", "DESCRIPTION"]
     pop = pop[cols].sort_values(["in_test_set", "binding_hours"], ascending=False)
@@ -264,19 +299,19 @@ def summarise(pop, nos_read):
     for group, g in [("test set", p[p["in_test_set"]]),
                      ("forward book (not excluded)", p[p["in_forward_book"]]),
                      ("forward book, outage-only or no history", p[p["in_forward_book"] & (p["kind"] != "also_standing")])]:
-        for rt, gg in [("all", g)] + list(g.groupby("rhs_type")):
+        for rt, gg in [("all", g)] + list(g.groupby("rhs_class")):
             for b in [x[2] for x in EPISODE_BUCKETS]:
                 gb = gg[gg["episode_bucket"] == b]
-                rows.append({"group": group, "rhs_type": rt, "episodes": b, "constraints": len(gb),
+                rows.append({"group": group, "rhs_class": rt, "episodes": b, "constraints": len(gb),
                              "bound": int((gb["binding_hours"] > 0).sum()),
                              "bound_2plus_bound_episodes": int((gb["n_bound_episodes"] >= 2).sum()),
                              "invoked_hours": round(gb["invoked_hours"].sum()), "binding_hours": round(gb["binding_hours"].sum())})
     s = pd.DataFrame(rows)
     s.to_csv(OUT_DIR / "population_summary.csv", index=False)
     with pd.option_context("display.width", 200, "display.max_rows", 200):
-        print(s[s["rhs_type"] == "all"].to_string(index=False))
-        print("\nBy RHS type (all episode counts):")
-        print(s.groupby(["group", "rhs_type"])[["constraints", "bound", "bound_2plus_bound_episodes", "binding_hours"]].sum().to_string())
+        print(s[s["rhs_class"] == "all"].to_string(index=False))
+        print("\nBy RHS class (all episode counts):")
+        print(s.groupby(["group", "rhs_class"])[["constraints", "bound", "bound_2plus_bound_episodes", "binding_hours"]].sum().to_string())
     # constant RHS types should be constant in dispatch
     c = p[p["rhs_type"].isin(["fixed", "constants"]) & (p["days_in_dispatch"] > 0)]
     print(f"\nFixed/constants with history: {len(c)}; RHS constant in dispatch for {c['rhs_constant_seen'].sum()}")
@@ -410,9 +445,9 @@ def hod_profile(train_hh, pool, stat):
 
 
 def with_episodes(df_hh):
-    """Add EP: runs of consecutive dates (a whole day missing starts a new episode), as in episodes()."""
+    """Add EP (episode number, chronological), with the same EPISODE_GAP_DAYS rule as episodes()."""
     dates = np.sort(df_hh["date"].unique())
-    ep = np.cumsum(np.r_[True, np.diff(dates).astype("timedelta64[D]").astype(int) > 1])
+    ep = np.cumsum(np.r_[True, np.diff(dates).astype("timedelta64[D]").astype(int) > EPISODE_GAP_DAYS + 1])
     return df_hh.assign(EP=df_hh["date"].map(dict(zip(dates, ep))))
 
 
@@ -431,29 +466,44 @@ def raw_scores(prof, test_hh, sense):
     return out
 
 
+HOLDOUT_TRAINING = {   # which other episodes a profile is built from
+    "all": "every other episode, before or after (more data, but a build never has later episodes)",
+    "prior": "only episodes before the held-out one (what a forward build has); the first episode can't be held out",
+}
+
+
 def holdout_one(args):
-    genconid, sense = args
+    genconid, sense, rhs_class = args
     df_hh = with_episodes(rm.prepare_half_hours(load_rhs(genconid)))
     eps = np.sort(df_hh["EP"].unique())
     if len(eps) < 2:
         return []
-    held = eps[np.unique(np.linspace(0, len(eps) - 1, min(MAX_HOLDOUTS, len(eps))).round().astype(int))]
+    ep_hours = df_hh[df_hh["lhs"].notna()].groupby("EP").size() * 0.5
     rows = []
-    for e in held:
-        train, test = df_hh[df_hh["EP"] != e], df_hh[df_hh["EP"] == e]
-        for pool in HOD_POOLS:
-            for stat in HOLDOUT_STATS:
-                r = raw_scores(hod_profile(train, pool, stat), test, sense)
-                rows.append({"GENCONID": genconid, "sense": sense, "episode": int(e), "n_episodes": len(eps),
-                             "test_start": test["date"].min(), "pool": pool, "stat": stat, **r})
+    for training in HOLDOUT_TRAINING:
+        eligible = eps if training == "all" else eps[1:]
+        held = eligible[np.unique(np.linspace(0, len(eligible) - 1, min(MAX_HOLDOUTS, len(eligible))).round().astype(int))]
+        # weight: scale the held-out hours back up to all eligible hours, so capping held-out episodes at
+        # MAX_HOLDOUTS doesn't under-weight constraints with many episodes
+        w = ep_hours.reindex(eligible).sum() / max(ep_hours.reindex(held).sum(), 1e-9)
+        for e in held:
+            train = df_hh[df_hh["EP"] != e] if training == "all" else df_hh[df_hh["EP"] < e]
+            test = df_hh[df_hh["EP"] == e]
+            for pool in HOD_POOLS:
+                for stat in HOLDOUT_STATS:
+                    r = raw_scores(hod_profile(train, pool, stat), test, sense)
+                    rows.append({"GENCONID": genconid, "sense": sense, "rhs_class": rhs_class, "training": training,
+                                 "episode": int(e), "n_episodes": len(eps), "weight": w, "test_start": test["date"].min(),
+                                 "pool": pool, "stat": stat, **r})
     return rows
 
 
 def holdout():
     pop = pd.read_csv(OUT_DIR / "population.csv")
     t = pop[pop["in_test_set"] & (pop["n_bound_episodes"] >= 2)]
-    jobs = list(zip(t["GENCONID"], t["CONSTRAINTTYPE"].fillna("<=")))
-    print(f"Hold-out test: {len(jobs)} constraints, {len(HOD_POOLS)} pools x {len(HOLDOUT_STATS)} stats")
+    jobs = list(zip(t["GENCONID"], t["CONSTRAINTTYPE"].fillna("<="), t["rhs_class"]))
+    print(f"Hold-out test: {len(jobs)} constraints ({(t['rhs_class'] == 'dynamic').sum()} dynamic), "
+          f"{len(HOD_POOLS)} pools x {len(HOLDOUT_STATS)} stats x {len(HOLDOUT_TRAINING)} trainings")
     t0, rows = time.time(), []
     with ProcessPoolExecutor(HOLDOUT_WORKERS) as ex:
         for k, r in enumerate(ex.map(holdout_one, jobs, chunksize=4), 1):
@@ -465,35 +515,49 @@ def holdout():
     summarise_holdout(sc)
 
 
-def summarise_holdout(sc):
-    """Totals across held-out episodes (so constraints weigh by their switched-on hours), per year of history.
+def weighted_totals(d, by):
+    """Sums of the hour / MWh columns x weight, grouped, divided by HISTORY_YEARS (approximate hours per year), plus
+    the shares that the conclusions rest on."""
+    cols = RAW_KEYS + ["test_hours", "binding_hours"]
+    x = d[cols].mul(d["weight"], axis=0)
+    x[by] = d[by]
+    g = x.groupby(by, sort=False)
+    tr = (g[cols].sum(min_count=1) / HISTORY_YEARS).add_prefix("total_")
+    tr["flow_cut_share"] = tr["total_flow_cut_hours"] / tr["total_test_hours"]
+    tr["loose_binding_share"] = tr["total_loose_binding_hours"] / tr["total_binding_hours"]
+    tr["bound_but_off_share"] = tr["total_bound_but_off_hours"] / tr["total_binding_hours"]
+    tr["binding_ratio"] = tr["total_implied_binding_hours"] / tr["total_binding_hours"]
+    gg = d.groupby(by, sort=False)
+    tr["median_mae"] = gg["mae"].median()
+    tr["n_constraints"] = gg["GENCONID"].nunique()
+    tr["n_holdouts"] = gg.size()
+    return tr.reset_index()
 
-    Equality constraints are left out of the trade-off: they bind every interval, so any profile "cuts flow" almost
-    all the time whatever the statistic. Their totals go to holdout_equality.csv.
+
+def summarise_holdout(sc):
+    """Weighted totals across held-out episodes (constraints weigh by their switched-on hours).
+
+    Only dynamic-RHS constraints go into the trade-off; constant ones (method 1, used exactly) are reported as a
+    check that they score about zero. Equality constraints are left out: they bind every interval, so any profile
+    "cuts flow" almost all the time whatever the statistic (holdout_equality.csv).
     """
     eq = sc[sc["sense"] == "="]
     if len(eq):
-        e = eq.groupby(["pool", "stat"], sort=False)
-        (e[["flow_cut_hours", "flow_cut_mwh", "test_hours"]].sum() / HISTORY_YEARS).assign(
-            median_mae=e["mae"].median(), n_constraints=e["GENCONID"].nunique()).reset_index().to_csv(
-            OUT_DIR / "holdout_equality.csv", index=False)
+        weighted_totals(eq, ["training", "pool", "stat"]).to_csv(OUT_DIR / "holdout_equality.csv", index=False)
     sc = sc[sc["sense"] != "="]
-    print(f"Trade-off over {sc['GENCONID'].nunique()} constraints ({eq['GENCONID'].nunique()} equality constraints reported separately)")
-    g = sc.groupby(["pool", "stat"], sort=False)
-    tr = (g[RAW_KEYS + ["test_hours", "binding_hours"]].sum(min_count=1) / HISTORY_YEARS).add_prefix("total_")
-    tr["flow_cut_share"] = tr["total_flow_cut_hours"] / tr["total_test_hours"]
-    tr["loose_binding_share"] = tr["total_loose_binding_hours"] / tr["total_binding_hours"]
-    tr["binding_ratio"] = tr["total_implied_binding_hours"] / tr["total_binding_hours"]
-    tr["median_mae"] = g["mae"].median()
-    tr["n_constraints"] = g["GENCONID"].nunique()
-    tr["n_holdouts"] = g.size()
-    tr = tr.reset_index()
+    tr = weighted_totals(sc, ["rhs_class", "training", "pool", "stat"])
     tr.to_csv(OUT_DIR / "holdout_tradeoff.csv", index=False)
+    print(f"Equality constraints reported separately: {eq['GENCONID'].nunique()}")
     s2.PRIMARY_METHOD = HOLDOUT_PRIMARY       # plot_tradeoff labels the P values of this pool
-    s2.plot_tradeoff(tr, OUT_DIR / "holdout_tradeoff.png")
-    with pd.option_context("display.width", 220):
-        print(tr[["pool", "stat", "total_flow_cut_hours", "total_loose_binding_hours", "flow_cut_share",
-                  "loose_binding_share", "binding_ratio", "median_mae", "n_constraints"]].round(3).to_string(index=False))
+    for training in HOLDOUT_TRAINING:
+        d = tr[(tr["rhs_class"] == "dynamic") & (tr["training"] == training)]
+        s2.plot_tradeoff(d, OUT_DIR / f"holdout_tradeoff_dynamic_{training}.png")
+    cols = ["rhs_class", "training", "pool", "stat", "flow_cut_share", "loose_binding_share", "bound_but_off_share",
+            "binding_ratio", "median_mae", "n_constraints", "n_holdouts"]
+    with pd.option_context("display.width", 220, "display.max_rows", 300):
+        print(tr[tr["rhs_class"] == "dynamic"][cols].round(3).to_string(index=False))
+        print("\nConstant-RHS check (hod_hh3):")
+        print(tr[(tr["rhs_class"] == "constant") & (tr["pool"] == HOLDOUT_PRIMARY)][cols].round(3).to_string(index=False))
 
 
 # =============================================================================
@@ -577,7 +641,8 @@ def sameset_one(args):
 
 def sameset():
     pop = pd.read_csv(OUT_DIR / "population.csv")
-    t = pop[pop["in_test_set"] & (pop["n_bound_episodes"] >= 2) & (pop["CONSTRAINTTYPE"] != "=")]
+    t = pop[pop["in_test_set"] & (pop["n_bound_episodes"] >= 2) & (pop["CONSTRAINTTYPE"] != "=")
+            & (pop["rhs_class"] == "dynamic")]
     gs = pd.read_csv(CACHE / "genconset.csv")[["GENCONSETID", "GENCONID"]].drop_duplicates()
     inv = invocations()
     gs = gs[gs["GENCONID"].isin(t["GENCONID"])]
@@ -603,26 +668,25 @@ def summarise_sameset(sc, ep):
     sig = ep.groupby("GENCONID")["signature"].nunique()
     print(f"\nEpisodes: {len(ep)}; with no set found: {(ep['signature'] == '(none)').sum()}. "
           f"Constraints with 1 signature: {(sig == 1).sum()}, 2+: {(sig >= 2).sum()}")
-    # 2. Share of the spread in episode RHS level explained by signature (constraints with 2+ signatures, one repeated)
+    # 2. Share of the spread in episode RHS level explained by signature. A plain R2 flatters: a signature seen in one
+    #    episode only explains that episode perfectly. So two versions: adjusted R2, and R2 over repeated signatures only.
     e = ep.dropna(subset=["rhs_median"])
     e = e[e["signature"] != "(none)"]
-    ss_tot = ss_within = 0.0
-    n_used = 0
-    for g, d in e.groupby("GENCONID"):
-        counts = d["signature"].value_counts()
-        if len(counts) < 2 or counts.max() < 2:
-            continue
-        x = d["rhs_median"]
-        tot = ((x - x.mean()) ** 2).sum()
-        if tot <= 0:
-            continue
-        within = d.groupby("signature")["rhs_median"].transform(lambda v: v - v.mean()).pow(2).sum()
-        ss_tot += tot / tot            # each constraint weighs the same (its spread scaled to 1)
-        ss_within += within / tot
-        n_used += 1
-    if n_used:
-        print(f"Spread of episode median RHS explained by signature: {1 - ss_within / ss_tot:.0%} "
-              f"(mean over {n_used} constraints with 2+ signatures and a repeated one)")
+    for label, data in [("adjusted R2, all episodes", e),
+                        ("R2, repeated signatures only", e[e.groupby(["GENCONID", "signature"])["EP"].transform("size") >= 2])]:
+        vals = []
+        for g, d in data.groupby("GENCONID"):
+            n, k = len(d), d["signature"].nunique()
+            x = d["rhs_median"]
+            tot = ((x - x.mean()) ** 2).sum()
+            if k < 2 or tot <= 0 or (label.startswith("adjusted") and n - k < 1):
+                continue
+            within = d.groupby("signature")["rhs_median"].transform(lambda v: v - v.mean()).pow(2).sum()
+            r2 = 1 - within / tot
+            vals.append(1 - (1 - r2) * (n - 1) / (n - k) if label.startswith("adjusted") else r2)
+        if vals:
+            print(f"Spread of episode median RHS explained by signature, {label}: mean {np.mean(vals):.0%}, "
+                  f"median {np.median(vals):.0%} over {len(vals)} constraints")
     # 3. Scores on the same held-out episodes
     keys = ["GENCONID", "episode", "stat"]
     have = sc[sc["variant"] == "same"][keys]
@@ -652,7 +716,271 @@ def summarise_sameset(sc, ep):
         print(s.round(3).to_string(index=False))
 
 
-STAGES = {"population": population, "download": download, "holdout": holdout, "sameset": sameset}
+# =============================================================================
+# STAGE: VARIANTS
+# Dynamic-RHS constraints only; pool hod_hh3. Held-out episodes need at least one earlier episode. Two things vary:
+#   swamp handling  "mix": percentile of all values (the hold-out stage's method; switched-off values vote).
+#                   "split_<theta>": on/off and level decided apart. On if the (weighted) share of real values in the
+#                   pool is >= theta, with level = percentile of the real values only; otherwise the off value
+#                   (median of the switched-off values).
+#   training        Built from earlier episodes only (what a forward build has), except "all" (every other episode,
+#                   for reference). "prior_all": every earlier episode. "version": earlier episodes under the same
+#                   RHS formula (a version whose terms, factors and operations didn't change is the same formula).
+#                   "season": earlier episodes in the same season. "season_w": every earlier episode, weighted 4 / 2 / 1
+#                   for same / adjacent / opposite season. "prior_<k>": the k most recent earlier episodes (learning
+#                   curve).
+# Switched off = |RHS| >= step2's SWAMP_MW (in this population such intervals bound in 38 of 1.7M intervals).
+# =============================================================================
+VARIANT_STATS = ["p25", "p40", "p50", "p75"]
+SWAMP_OPTIONS = ["mix", "split_0", "split_0.25", "split_0.5", "split_0.75"]
+PRIOR_KS = [1, 2, 4, 8]
+SEASON_OF_MONTH = {12: 0, 1: 0, 2: 0, 3: 1, 4: 1, 5: 1, 6: 2, 7: 2, 8: 2, 9: 3, 10: 3, 11: 3}
+SEASON_WEIGHTS = {0: 4, 1: 2, 2: 1}            # by season distance (0 = same, 2 = opposite); integers, used as repeats
+VARIANT_POOLS = ["hod_hh3", "hod_4h", "hod_flat"]   # empty half-hours fall back along this chain
+
+
+def split_profile(rhs, hh, rep, stat, swamp):
+    """48 values for one (training set, stat, swamp option). rhs / hh / rep are arrays for the training half-hours;
+    rep is an integer repeat count (weights), so weighted percentiles match np.percentile exactly when all are equal."""
+    q = rm.percentile_of(stat)
+    theta = None if swamp == "mix" else float(swamp.split("_")[1])
+    off = np.abs(rhs) >= s2.SWAMP_MW
+    by_hh = {}
+    for h in range(1, 49):
+        m = hh == h
+        by_hh[h] = (rhs[m], off[m], rep[m])
+    vals = [np.nan] * 48
+    for pool in VARIANT_POOLS:
+        for h in range(1, 49):
+            if not np.isnan(vals[h - 1]):
+                continue
+            parts = [by_hh[k] for k in HOD_POOLS[pool](h) if len(by_hh[k][0])]
+            if not parts:
+                continue
+            v = np.concatenate([p[0] for p in parts])
+            o = np.concatenate([p[1] for p in parts])
+            r = np.concatenate([p[2] for p in parts])
+            if theta is None:
+                vals[h - 1] = float(np.percentile(np.repeat(v, r), q))
+                continue
+            share_real = r[~o].sum() / r.sum()
+            if (~o).any() and share_real >= theta:
+                vals[h - 1] = float(np.percentile(np.repeat(v[~o], r[~o]), q))
+            else:
+                vals[h - 1] = float(np.median(v[o]))
+    return vals
+
+
+def profile_frame(vals):
+    return pd.DataFrame({"month": np.repeat(np.arange(1, 13), 48), "hh": np.tile(np.arange(1, 49), 12),
+                         "value": np.tile(vals, 12)})
+
+
+def variants_one(args):
+    genconid, sense, vdates = args
+    df_hh = with_episodes(rm.prepare_half_hours(load_rhs(genconid)))
+    ep = df_hh.groupby("EP")["date"].min().rename("start").reset_index()
+    ep["season"] = ep["start"].dt.month.map(SEASON_OF_MONTH)
+    ep["version"] = (np.searchsorted(vdates, ep["start"].values, side="right") if len(vdates) else 0)
+    eps = ep["EP"].to_numpy()
+    switching = bool((np.abs(df_hh["rhs"]) >= s2.SWAMP_MW).any() and (np.abs(df_hh["rhs"]) < s2.SWAMP_MW).any())
+    if len(eps) < 2:
+        return []
+    eligible = eps[1:]                      # every selection except "all" needs at least one earlier episode
+    held = eligible[np.unique(np.linspace(0, len(eligible) - 1, min(MAX_HOLDOUTS, len(eligible))).round().astype(int))]
+    ep_hours = df_hh[df_hh["lhs"].notna()].groupby("EP").size() * 0.5
+    weight = ep_hours.reindex(eligible).sum() / max(ep_hours.reindex(held).sum(), 1e-9)
+    rhs_all, hh_all, ep_all = df_hh["rhs"].to_numpy(), df_hh["hh"].to_numpy(), df_hh["EP"].to_numpy()
+    rows = []
+    for e in held:
+        me = ep[ep["EP"] == e].iloc[0]
+        others = ep[ep["EP"] != e]
+        prior = ep[ep["EP"] < e]            # EP is chronological
+        dist = (prior["season"] - me["season"]).abs()
+        dist = np.minimum(dist, 4 - dist)
+        selections = {"all": (others["EP"], None),
+                      "prior_all": (prior["EP"], None),
+                      "version": (prior.loc[prior["version"] == me["version"], "EP"], None),
+                      "season": (prior.loc[dist == 0, "EP"], None),
+                      "season_w": (prior["EP"], dict(zip(prior["EP"], dist.map(SEASON_WEIGHTS))))}
+        for k in PRIOR_KS:
+            if len(prior) >= k:
+                selections[f"prior_{k}"] = (prior["EP"].tail(k), None)
+        test = df_hh[df_hh["EP"] == e]
+        for sel, (train_eps, wmap) in selections.items():
+            if len(train_eps) == 0:
+                continue
+            m = np.isin(ep_all, train_eps.to_numpy())
+            rep = (pd.Series(ep_all[m]).map(wmap).to_numpy().astype(int) if wmap else np.ones(m.sum(), dtype=int))
+            for swamp in SWAMP_OPTIONS:
+                for stat in VARIANT_STATS:
+                    prof = profile_frame(split_profile(rhs_all[m], hh_all[m], rep, stat, swamp))
+                    r = raw_scores(prof, test, sense)
+                    rows.append({"GENCONID": genconid, "sense": sense, "switching": switching, "episode": int(e),
+                                 "n_prior": len(prior), "weight": weight, "selection": sel,
+                                 "n_train_episodes": len(train_eps), "swamp": swamp, "stat": stat, **r})
+    return rows
+
+
+def variants():
+    pop = pd.read_csv(OUT_DIR / "population.csv")
+    t = pop[pop["in_test_set"] & (pop["n_bound_episodes"] >= 2) & (pop["CONSTRAINTTYPE"] != "=")
+            & (pop["rhs_class"] == "dynamic")]
+    vd = formula_change_dates()
+    jobs = [(g, s, vd.get(g, np.array([], dtype="datetime64[ns]"))) for g, s in zip(t["GENCONID"], t["CONSTRAINTTYPE"].fillna("<="))]
+    print(f"Variants: {len(jobs)} dynamic-RHS constraints")
+    t0, rows = time.time(), []
+    with ProcessPoolExecutor(HOLDOUT_WORKERS) as ex:
+        for k, r in enumerate(ex.map(variants_one, jobs, chunksize=2), 1):
+            rows += r
+            if k % 50 == 0:
+                print(f"  {k}/{len(jobs)} ({(time.time() - t0) / 60:.1f} min)")
+    sc = pd.DataFrame(rows)
+    sc.to_csv(OUT_DIR / "variants_scores.csv.gz", index=False)
+    summarise_variants(sc)
+
+
+SHARE_COLS = ["test_hours", "binding_hours", "flow_cut_hours", "flow_cut_swamped_hours", "bound_but_off_hours",
+              "loose_binding_hours", "implied_binding_hours"]
+
+
+def shares(d):
+    """Weighted shares (weight scales held-out hours back up to each constraint's eligible hours)."""
+    s = d[SHARE_COLS].mul(d["weight"], axis=0).sum()
+    return {"n_holdouts": len(d), "n_constraints": d["GENCONID"].nunique(), "test_hours": round(s["test_hours"]),
+            "flow_cut": s["flow_cut_hours"] / s["test_hours"], "loose_binding": s["loose_binding_hours"] / s["binding_hours"],
+            "bound_but_off": s["bound_but_off_hours"] / s["binding_hours"],
+            "flow_cut_while_off": s["flow_cut_swamped_hours"] / s["test_hours"],
+            "binding_ratio": s["implied_binding_hours"] / s["binding_hours"]}
+
+
+def summarise_variants(sc):
+    keys = ["GENCONID", "episode"]
+    out = []
+    # A. swamp options, for the realistic training (prior_all) and for "all": every constraint, and the switching ones
+    for group, d in [("all dynamic", sc), ("switching only", sc[sc["switching"]])]:
+        for sel in ["prior_all", "all"]:
+            for (swamp, stat), g in d[d["selection"] == sel].groupby(["swamp", "stat"]):
+                out.append({"table": "A swamp", "group": group, "selection": sel, "swamp": swamp, "stat": stat, **shares(g)})
+    # B. training selections against prior_all, only on held-out episodes where the selection exists and uses fewer
+    #    episodes than prior_all (otherwise it is prior_all and dilutes the difference). season_w always differs.
+    base_n = sc[sc["selection"] == "prior_all"].drop_duplicates(keys).set_index(keys)["n_train_episodes"]
+    for sel in ["version", "season", "season_w"]:
+        d_sel = sc[sc["selection"] == sel]
+        n = d_sel.drop_duplicates(keys).set_index(keys)["n_train_episodes"]
+        have = n[(n < base_n.reindex(n.index)) | (sel == "season_w")].reset_index()[keys]
+        for name in [sel, "prior_all"]:
+            d = sc[sc["selection"] == name].merge(have, on=keys)
+            for (swamp, stat), g in d.groupby(["swamp", "stat"]):
+                out.append({"table": "B training", "group": f"where {sel} differs from prior_all", "selection": name,
+                            "swamp": swamp, "stat": stat, **shares(g)})
+    # C. learning curve: for each depth T, held-out episodes with at least T earlier episodes, every k <= T compared
+    #    on the same episodes (T = 8 alone would keep only late episodes of long-history constraints)
+    for T in PRIOR_KS[1:]:
+        lc = sc[sc["n_prior"] >= T]
+        sels = [f"prior_{k}" for k in PRIOR_KS if k <= T] + ["prior_all"]
+        for (sel, swamp, stat), g in lc[lc["selection"].isin(sels)].groupby(["selection", "swamp", "stat"]):
+            out.append({"table": "C learning curve", "group": f"n_prior >= {T}", "selection": sel, "swamp": swamp,
+                        "stat": stat, **shares(g)})
+    s = pd.DataFrame(out)
+    s.to_csv(OUT_DIR / "variants_summary.csv", index=False)
+    cols = ["group", "selection", "swamp", "stat", "n_holdouts", "n_constraints", "flow_cut", "loose_binding",
+            "bound_but_off", "flow_cut_while_off", "binding_ratio"]
+    with pd.option_context("display.width", 240, "display.max_rows", 500):
+        a = s[s["table"] == "A swamp"]
+        print("\n=== A swamp handling (all stats) ===")
+        print(a[cols].round(3).to_string(index=False))
+        for tname in ["B training", "C learning curve"]:
+            d = s[(s["table"] == tname) & s["swamp"].isin(["mix", "split_0.25"]) & s["stat"].isin(["p25", "p40"])]
+            print(f"\n=== {tname} (mix and split_0.25; P25, P40) ===")
+            print(d[cols].round(3).to_string(index=False))
+
+
+# =============================================================================
+# STAGE: FALLBACK_PREP
+# Inputs for the fallbacks used when a constraint has too little history of its own:
+#   (a) family: the constraint with downloaded history whose LHS is most similar (cosine >= step1b's DUP_COSINE,
+#       same sense). Cosine ignores scale, so a scale factor is also kept: the least-squares multiple of the donor's
+#       LHS vector that best matches this one (donor RHS x scale is the candidate RHS).
+#   (b) CONSTRAINTVALUE, unless it is a placeholder (0, or |value| >= SWAMP_MW).
+#   (c) "no limit", flagged for review.
+# Writes fallback_donors.csv (every non-excluded constraint) and fallback_coverage.csv (forward book).
+# =============================================================================
+def lhs_vectors(terms, ids, cols=None):
+    t = terms[terms["GENCONID"].isin(ids)].copy()
+    t["key"] = t["TERM_TYPE"] + ":" + t["TERM_ID"].astype(str)
+    v = t.pivot_table(index="GENCONID", columns="key", values="FACTOR", aggfunc="sum")
+    return v.reindex(index=ids, columns=cols if cols is not None else v.columns).fillna(0.0)
+
+
+def fallback_prep():
+    import step1b_compare_rankings as s1b
+    pop = pd.read_csv(OUT_DIR / "population.csv")
+    ok = pop[pop["excluded"].isna() | (pop["excluded"] == "")].copy()
+    terms = pd.read_csv(CACHE / "lhs_terms.csv")
+    # donors = every constraint with downloaded 5-minute data (not download_ids(pop): that depends on the current
+    # episode counts, so it would shrink when the episode rule changes even though the data is there)
+    donors = sorted(g for g in ok["GENCONID"] if rhs_file(g).exists())
+    ids = ok["GENCONID"].tolist()
+    keys = sorted(set((terms["TERM_TYPE"] + ":" + terms["TERM_ID"].astype(str))[terms["GENCONID"].isin(ids)]))
+    va = lhs_vectors(terms, ids, keys).to_numpy()
+    vd = lhs_vectors(terms, donors, keys).to_numpy()
+    na, nd = np.linalg.norm(va, axis=1), np.linalg.norm(vd, axis=1)
+    dot = va @ vd.T
+    cos = np.divide(dot, na[:, None] * nd[None, :], out=np.zeros_like(dot), where=(na[:, None] * nd[None, :]) > 0)
+    scale = np.divide(dot, (nd ** 2)[None, :], out=np.full_like(dot, np.nan), where=(nd ** 2)[None, :] > 0)
+    sense = ok.set_index("GENCONID")["CONSTRAINTTYPE"]
+    d_sense = sense.reindex(donors).to_numpy()
+    hours = ok.set_index("GENCONID")["invoked_hours"].reindex(donors).to_numpy()
+    rows = []
+    for i, g in enumerate(ids):
+        c = cos[i].copy()
+        c[np.array(donors) == g] = -1                    # never its own donor
+        c[d_sense != sense[g]] = -1
+        cand = np.where(c >= s1b.DUP_COSINE)[0]
+        if len(cand) == 0:
+            rows.append({"GENCONID": g, "n_donors": 0})
+            continue
+        best = cand[np.lexsort((-hours[cand], -c[cand]))[0]]   # highest cosine, then most history
+        rows.append({"GENCONID": g, "n_donors": len(cand), "donor": donors[best], "cosine": round(c[best], 4),
+                     "scale": round(scale[i, best], 4), "donor_hours": hours[best],
+                     "exact_lhs": bool(c[best] > 0.9999 and abs(scale[i, best] - 1) < 1e-6)})
+    fam = pd.DataFrame(rows)
+    ok = ok.merge(fam, on="GENCONID", how="left")
+    cv = pd.to_numeric(ok["CONSTRAINTVALUE"], errors="coerce")
+    ok["constraintvalue_usable"] = cv.notna() & (cv != 0) & (cv.abs() < s2.SWAMP_MW)
+    has_lhs = ok["GENCONID"].isin(terms["GENCONID"])
+    ok["has_lhs_terms"] = has_lhs
+    ok.to_csv(OUT_DIR / "fallback_donors.csv", index=False,
+              columns=["GENCONID", "in_test_set", "in_forward_book", "CONSTRAINTTYPE", "rhs_type", "rhs_class", "n_episodes",
+                       "n_bound_episodes", "invoked_hours", "has_lhs_terms", "n_donors", "donor", "cosine", "scale",
+                       "exact_lhs", "donor_hours", "CONSTRAINTVALUE", "constraintvalue_usable"])
+
+    # Coverage of the forward book, for a few possible minimum-history settings (decided after the learning curve)
+    f = ok[ok["in_forward_book"]]
+    out = []
+    for min_ep in [1, 2, 4, 8]:
+        const = f["rhs_class"] == "constant"
+        own = ~const & (f["n_episodes"] >= min_ep)
+        fam_ok = ~const & ~own & (f["n_donors"].fillna(0) > 0)
+        cv_ok = ~const & ~own & ~fam_ok & f["constraintvalue_usable"]
+        none = ~const & ~own & ~fam_ok & ~cv_ok
+        for name, m in [("1 constant RHS", const), ("2 own history", own), ("3a family", fam_ok),
+                        ("3b CONSTRAINTVALUE", cv_ok), ("3c no limit", none)]:
+            out.append({"min_episodes": min_ep, "method": name, "constraints": int(m.sum()),
+                        "bound_last_24m": int((m & (f["binding_hours"] > 0)).sum()),
+                        "binding_hours_24m": round(f.loc[m, "binding_hours"].sum())})
+    cov = pd.DataFrame(out)
+    cov.to_csv(OUT_DIR / "fallback_coverage.csv", index=False)
+    print(f"Donor pool: {len(donors)} constraints with downloaded history. Non-excluded constraints: {len(ok)}, "
+          f"with a family donor: {(ok['n_donors'].fillna(0) > 0).sum()} (exact same LHS: {ok['exact_lhs'].fillna(False).astype(bool).sum()}), "
+          f"no LHS terms: {(~has_lhs).sum()}")
+    print(f"CONSTRAINTVALUE usable: {ok['constraintvalue_usable'].sum()} of {len(ok)}")
+    print(cov.pivot(index="method", columns="min_episodes", values="constraints").to_string())
+
+
+STAGES = {"population": population, "download": download, "holdout": holdout, "sameset": sameset, "variants": variants,
+          "fallback_prep": fallback_prep}
 
 if __name__ == "__main__":
     for name in sys.argv[1:] or ["population"]:

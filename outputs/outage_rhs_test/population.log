@@ -1,0 +1,44 @@
+
+===== population =====
+NOS read 2026-11-30 17:02. Outage sets: 1461 in history window, 131 in forward book
+Constraints in those sets: 8885
+After exclusions: 7122 (1763 excluded)
+C:\Dev\MMS_constraints_to_PLEXOS\mms_queries.py:54: DtypeWarning: Columns (0: OPERATION) have mixed types. Specify dtype option on import or set low_memory=False.
+  return pd.read_csv(io.StringIO(response.text))
+
+Not excluded: 7122. By kind:
+kind
+outage_only      6994
+also_standing      99
+no_history         29
+                                  group rhs_class episodes  constraints  bound  bound_2plus_bound_episodes  invoked_hours  binding_hours
+                               test set       all        0            0      0                           0              0              0
+                               test set       all        1         1948    397                           0         322589           4709
+                               test set       all      2-3         1611    396                         187         184651           4228
+                               test set       all      4-9         1914    573                         363         883785          13549
+                               test set       all      10+          642    313                         263         702387          21289
+            forward book (not excluded)       all        0           42      0                           0              0              0
+            forward book (not excluded)       all        1           53      9                           0          41557             20
+            forward book (not excluded)       all      2-3          148     41                          11          29358            636
+            forward book (not excluded)       all      4-9          402    116                          67         149118           2083
+            forward book (not excluded)       all      10+          168     91                          80         229130           7434
+forward book, outage-only or no history       all        0           42      0                           0              0              0
+forward book, outage-only or no history       all        1           53      9                           0          41557             20
+forward book, outage-only or no history       all      2-3          148     41                          11          29358            636
+forward book, outage-only or no history       all      4-9          402    116                          67         149118           2083
+forward book, outage-only or no history       all      10+          162     86                          76         224107           6733
+
+By RHS class (all episode counts):
+                                                   constraints  bound  bound_2plus_bound_episodes  binding_hours
+group                                   rhs_class                                                               
+forward book (not excluded)             all                813    257                         158          10173
+                                        constant           150     46                          32           5768
+                                        dynamic            663    211                         126           4405
+forward book, outage-only or no history all                807    252                         154           9472
+                                        constant           148     44                          30           5084
+                                        dynamic            659    208                         124           4388
+test set                                all               6115   1679                         813          43775
+                                        constant          1021    372                         218          16667
+                                        dynamic           5094   1307                         595          27109
+
+Fixed/constants with history: 1064; RHS constant in dispatch for 1044

@@ -134,7 +134,7 @@ Step1 was re-run on 2026-12-02 (window 2025-12-02 to 2026-12-02) with this test 
   | 58 | N>NIL_94T_72 | N-NIL | 2026-08-10 |
   | 69 | N>>NIL_BUTX_BUTX_LV | N-NIL | 2026-11-10 |
 
-  N^^N_NIL_LTWG (Lower Tumut to Wagga, voltage collapse on trip of line 51) looks close to N^^N_NIL_WGLT (rank 5). Check whether it replaces it or runs alongside it before building both.
+  N^^N_NIL_LTWG does **not** replace N^^N_NIL_WGLT (rank 5); keep both. They are the two directions of the same line 51 (Wagga-Lower Tumut) voltage-collapse limit. Every factor in LTWG is the negative of WGLT's. Since 2026-11-03 both have been in dispatch in every interval: LTWG bound in 1,138 intervals and WGLT in 956, never in the same one. WGLT caps the flow from above (RHS median about 1,477 MW), and LTWG sets a floor under the same quantity (-RHS median about 304 MW). Before 2026-11-03 only the upper cap existed (checked 2026-12-02).
 
 **L_PEC_NIL** stays ticked. It is a new standing constraint: the Project EnergyConnect loop has been closed since 2026-11-19, with no end date. Take care with it: it is an **equality** constraint (it pins a flow rather than capping it) with only about 3 weeks of history, and its RHS swings from about -430 to +620 MW. Its RHS profile is therefore a guess.
 

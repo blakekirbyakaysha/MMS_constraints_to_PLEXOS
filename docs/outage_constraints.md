@@ -35,8 +35,8 @@ So the NOS gives useful foresight for only the first month or two. Further out, 
 ## The four checks
 
 Scripts (analysis only; neither writes anything the build uses):
-- `python outage_checks.py [1] [3]` runs checks 1 and 3 (no argument runs both). About 5 minutes from cache; over an hour cold.
-- `python outage_check_overlap.py` runs check 2. About 5 minutes from cache; 30-60 minutes cold.
+- `python analysis/outage_checks.py [1] [3]` runs checks 1 and 3 (no argument runs both). About 5 minutes from cache; over an hour cold.
+- `python analysis/outage_check_overlap.py` runs check 2. About 5 minutes from cache; 30-60 minutes cold.
 
 Outputs go to `outputs\outage_checks\`. Downloads are cached in `cache\outages\`, `cache\presence\<window>\` and `cache\binding_intervals\` (gitignored; delete a folder to refresh it). NEOpoint queries are slow and sometimes time out (the code retries). Run with `python -u` and redirect to a log file.
 
@@ -46,7 +46,7 @@ Both scripts were checked by an independent code review. The review found real b
 
 **Question:** if the model had used the NOS as it stood on date T, how much of the outage binding in the following months would it have caught, and how much would it have switched on for nothing?
 
-**Method** (`outage_checks.py`, check 1):
+**Method** (`analysis/outage_checks.py`, check 1):
 - T = the 1st of each month from 2025-06 to 2026-08: 15 dates, each with 3 later months of data.
 - For each T, rebuild the schedule from the record of each outage chain that was in force at T, with that record's own sets and dates. Outages already withdrawn by T are left out.
 - Set membership is taken as it stood at each outage's start.
@@ -74,7 +74,7 @@ Both scripts were checked by an independent code review. The review found real b
 
 **Question:** when an outage set is switched on, does AEMO switch off any system-normal constraints? If so, those constraints shouldn't stay active in the model alongside the outage set.
 
-**Method** (`outage_check_overlap.py`; full detail in the script's docstring):
+**Method** (`analysis/outage_check_overlap.py`; full detail in the script's docstring):
 1. Population: the 927 system-normal, non-excluded constraints (step1's rules, without its binding filter) that appeared in dispatch in the 12 months to 2026-11-30.
 2. Set model: a constraint is counted as in dispatch when a set containing it is invoked (using the set version in force at the time). This matches the real share of time in dispatch within 1 percentage point for 95% of the 927. Most of those are always on, so that test is easy. The stricter test, interval by interval on the 60 shortlist constraints that are sometimes missing, gives a median agreement of 99.8%.
 3. Residual test: take each episode of 1 hour or more in which dispatch dropped a constraint while its set stayed on (224 episodes). Check whether some other set (the constraint's own sets excluded) started and ended within 15 minutes of the gap. As a placebo, rerun the same test with invocation times shifted by a random number of days.
@@ -97,7 +97,7 @@ Both scripts were checked by an independent code review. The review found real b
 
 **Question:** for outages already under way (status PTP or PTR), is the set switched on for the whole outage window, or only part of it?
 
-**Method** (`outage_checks.py`, check 3): for each PTP/PTR outage x set window, the share of the elapsed window covered by `GENCONSETINVOKE` invocations.
+**Method** (`analysis/outage_checks.py`, check 3): for each PTP/PTR outage x set window, the share of the elapsed window covered by `GENCONSETINVOKE` invocations.
 
 **Results** (`check3_ptp_rows.csv`): of 29 windows, 11 run 14 days or more. These are switched on for a median of 100% of the elapsed window (91% are at 95% or more, and none is never on). One exception: S-CLPL (PT_L_T, 21 days) is on for only 29% of its window. The results are the same with open-ended invocation rows left out.
 

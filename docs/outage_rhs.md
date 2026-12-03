@@ -65,7 +65,7 @@ G, U and B are structure, not data. So for the build, a formula made only of C, 
 
 ## How the tests work
 
-Script: `outage_rhs_test.py`, run by stage (see "Re-running" below). Outputs are in `outputs\outage_rhs_test\`.
+Script: `analysis/outage_rhs_test.py`, run by stage (see "Re-running" below). Outputs are in `outputs\outage_rhs_test\`.
 
 **Hold one episode out.**
 - For each tested constraint, hold out one episode at a time.
@@ -232,7 +232,7 @@ All were fixed. One fix had to be corrected along the way: an RHS of 0.001 (a un
 
 ## Re-running
 
-`python -u outage_rhs_test.py <stage> [<stage> ...] > outputs/outage_rhs_test/<stage>.log 2>&1`. Run the longer stages in the background. They use 6 of 8 cores.
+`python -u analysis/outage_rhs_test.py <stage> [<stage> ...] > outputs/outage_rhs_test/<stage>.log 2>&1`. Run the longer stages in the background. They use 6 of 8 cores.
 
 | Stage | What it does | Time |
 |---|---|---|

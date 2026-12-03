@@ -27,11 +27,11 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-import mms_queries as mq
-import outage_rhs as orhs
+from lib import mms_queries as mq
+from lib import outage_rhs as orhs
 import step3_build_plexos as s3
 import step5a_outage_sets as s5a
-import writing_plexos_functions as wpf
+from lib import writing_plexos_functions as wpf
 
 # =============================================================================
 # SETTINGS

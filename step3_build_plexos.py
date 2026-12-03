@@ -19,9 +19,9 @@ from pathlib import Path
 
 import pandas as pd
 
-import mms_queries as mq
-import rhs_methods as rm
-import writing_plexos_functions as wpf
+from lib import mms_queries as mq
+from lib import rhs_methods as rm
+from lib import writing_plexos_functions as wpf
 
 HERE = Path(__file__).resolve().parent
 

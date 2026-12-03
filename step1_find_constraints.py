@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pandas as pd
 
-import mms_queries as q
+from lib import mms_queries as q
 
 # =============================================================================
 # SETTINGS

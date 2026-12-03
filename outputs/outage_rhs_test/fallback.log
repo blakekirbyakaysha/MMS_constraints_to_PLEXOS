@@ -1,0 +1,39 @@
+
+===== fallback =====
+Fallback test: 590 dynamic constraints; with a family donor: 551; usable CONSTRAINTVALUE: 414
+  50/590 (0.8 min)
+  100/590 (1.2 min)
+  150/590 (1.6 min)
+  200/590 (2.0 min)
+  250/590 (2.2 min)
+  300/590 (2.4 min)
+  350/590 (2.6 min)
+  400/590 (2.8 min)
+  450/590 (3.0 min)
+  500/590 (3.3 min)
+  550/590 (3.4 min)
+Held-out episodes: 4209 over 590 constraints; with a donor available: 93%; with usable CONSTRAINTVALUE: 64%
+Check: held-out episodes with differing test_hours across methods: 0
+                         comparison       method  n_holdouts  n_constraints  flow_cut  loose_binding  bound_but_off  flow_cut_while_off  binding_ratio  median_mae
+                    A: donor exists        own_1        3902            547     0.033          0.582          0.221               0.005          0.688      42.972
+                    A: donor exists      own_all        3902            547     0.026          0.503          0.135               0.001          0.674      43.051
+                    A: donor exists   donor_best        3902            547     0.042          0.643          0.192               0.003          1.197     157.924
+                    A: donor exists donor_median        3902            547     0.041          0.647          0.105               0.012          1.160     298.009
+                    A: donor exists donor_pooled        3902            547     0.039          0.635          0.164               0.006          1.491     243.730
+                    A: donor exists     no_limit        3902            547     0.007          0.999          1.000               0.000          0.128   99014.388
+ B: donor and CONSTRAINTVALUE exist        own_1        2436            380     0.056          0.520          0.038               0.007          0.765      54.089
+ B: donor and CONSTRAINTVALUE exist      own_all        2436            380     0.044          0.537          0.048               0.002          0.611      49.847
+ B: donor and CONSTRAINTVALUE exist   donor_best        2436            380     0.077          0.680          0.113               0.004          1.027     141.261
+ B: donor and CONSTRAINTVALUE exist donor_median        2436            380     0.057          0.687          0.050               0.003          0.762     144.945
+ B: donor and CONSTRAINTVALUE exist           cv        2436            380     0.100          0.641          0.000               0.005          1.296     152.142
+ B: donor and CONSTRAINTVALUE exist     no_limit        2436            380     0.000          1.000          1.000               0.000          0.000   99570.166
+C: CONSTRAINTVALUE exists, no donor        own_1         239             46     0.023          0.549          0.016               0.000          0.607      34.918
+C: CONSTRAINTVALUE exists, no donor      own_all         239             46     0.018          0.581          0.017               0.000          0.492      28.002
+C: CONSTRAINTVALUE exists, no donor           cv         239             46     0.056          0.797          0.000               0.021          1.229     106.835
+C: CONSTRAINTVALUE exists, no donor     no_limit         239             46     0.000          1.000          1.000               0.000          0.000   99816.596
+ D: 2+ earlier episodes and a donor        own_1        3371            484     0.029          0.599          0.251               0.005          0.643      43.489
+ D: 2+ earlier episodes and a donor        own_2        3371            484     0.030          0.492          0.132               0.010          0.804      39.014
+ D: 2+ earlier episodes and a donor      own_all        3371            484     0.021          0.508          0.151               0.001          0.627      43.780
+ D: 2+ earlier episodes and a donor   donor_best        3371            484     0.040          0.637          0.191               0.003          1.265     153.005
+ D: 2+ earlier episodes and a donor donor_median        3371            484     0.039          0.633          0.107               0.012          1.219     331.883
+ D: 2+ earlier episodes and a donor donor_pooled        3371            484     0.037          0.616          0.164               0.005          1.567     239.815

@@ -913,15 +913,13 @@ def lhs_vectors(terms, ids, cols=None):
     return v.reindex(index=ids, columns=cols if cols is not None else v.columns).fillna(0.0)
 
 
-def fallback_prep():
+def family_candidates(ok, terms, ids):
+    """Every family donor for each constraint in ids: (GENCONID, donor, cosine, scale, donor_hours), cosine >= step1b's
+    DUP_COSINE, same sense, never itself. Donors = every non-excluded constraint with downloaded 5-minute data (not
+    download_ids(pop): that depends on the current episode counts, so it would shrink when the episode rule changes
+    even though the data is there). Returns (candidates, donors)."""
     import step1b_compare_rankings as s1b
-    pop = pd.read_csv(OUT_DIR / "population.csv")
-    ok = pop[pop["excluded"].isna() | (pop["excluded"] == "")].copy()
-    terms = pd.read_csv(CACHE / "lhs_terms.csv")
-    # donors = every constraint with downloaded 5-minute data (not download_ids(pop): that depends on the current
-    # episode counts, so it would shrink when the episode rule changes even though the data is there)
     donors = sorted(g for g in ok["GENCONID"] if rhs_file(g).exists())
-    ids = ok["GENCONID"].tolist()
     keys = sorted(set((terms["TERM_TYPE"] + ":" + terms["TERM_ID"].astype(str))[terms["GENCONID"].isin(ids)]))
     va = lhs_vectors(terms, ids, keys).to_numpy()
     vd = lhs_vectors(terms, donors, keys).to_numpy()
@@ -932,19 +930,37 @@ def fallback_prep():
     sense = ok.set_index("GENCONID")["CONSTRAINTTYPE"]
     d_sense = sense.reindex(donors).to_numpy()
     hours = ok.set_index("GENCONID")["invoked_hours"].reindex(donors).to_numpy()
+    d_arr = np.array(donors)
     rows = []
     for i, g in enumerate(ids):
         c = cos[i].copy()
-        c[np.array(donors) == g] = -1                    # never its own donor
+        c[d_arr == g] = -1                                # never its own donor
         c[d_sense != sense[g]] = -1
-        cand = np.where(c >= s1b.DUP_COSINE)[0]
-        if len(cand) == 0:
+        for j in np.where(c >= s1b.DUP_COSINE)[0]:
+            rows.append((g, donors[j], c[j], scale[i, j], hours[j]))
+    cand = pd.DataFrame(rows, columns=["GENCONID", "donor", "cosine", "scale", "donor_hours"])
+    # best first: highest cosine, then most history
+    cand = cand.sort_values(["GENCONID", "cosine", "donor_hours"], ascending=[True, False, False]).reset_index(drop=True)
+    return cand, donors
+
+
+def fallback_prep():
+    pop = pd.read_csv(OUT_DIR / "population.csv")
+    ok = pop[pop["excluded"].isna() | (pop["excluded"] == "")].copy()
+    terms = pd.read_csv(CACHE / "lhs_terms.csv")
+    ids = ok["GENCONID"].tolist()
+    cand, donors = family_candidates(ok, terms, ids)
+    n_cand = cand.groupby("GENCONID").size()
+    best = cand.drop_duplicates("GENCONID").set_index("GENCONID")
+    rows = []
+    for g in ids:
+        if g not in best.index:
             rows.append({"GENCONID": g, "n_donors": 0})
             continue
-        best = cand[np.lexsort((-hours[cand], -c[cand]))[0]]   # highest cosine, then most history
-        rows.append({"GENCONID": g, "n_donors": len(cand), "donor": donors[best], "cosine": round(c[best], 4),
-                     "scale": round(scale[i, best], 4), "donor_hours": hours[best],
-                     "exact_lhs": bool(c[best] > 0.9999 and abs(scale[i, best] - 1) < 1e-6)})
+        b = best.loc[g]
+        rows.append({"GENCONID": g, "n_donors": int(n_cand[g]), "donor": b["donor"], "cosine": round(b["cosine"], 4),
+                     "scale": round(b["scale"], 4), "donor_hours": b["donor_hours"],
+                     "exact_lhs": bool(b["cosine"] > 0.9999 and abs(b["scale"] - 1) < 1e-6)})
     fam = pd.DataFrame(rows)
     ok = ok.merge(fam, on="GENCONID", how="left")
     cv = pd.to_numeric(ok["CONSTRAINTVALUE"], errors="coerce")
@@ -979,8 +995,136 @@ def fallback_prep():
     print(cov.pivot(index="method", columns="min_episodes", values="constraints").to_string())
 
 
+# =============================================================================
+# STAGE: FALLBACK
+# How good are the fallbacks, compared with thin own history? On the hold-out constraints (dynamic, bound in 2+
+# episodes, not equality), every episode after the first is held out (as variants, capped at MAX_HOLDOUTS) and scored
+# with profiles built as if the constraint's own history were missing:
+#   donor_best    the best family donor (highest cosine, then most history) with data before the held-out episode
+#   donor_median  median, per half-hour, of the profiles of every family donor with data before it
+#   donor_pooled  one profile from all those donors' half-hours together
+#   cv            CONSTRAINTVALUE, flat, where it is not a placeholder
+#   no_limit      no limit at all
+# and with own history: own_1 / own_2 (the last 1 / 2 earlier episodes), own_all (every earlier episode).
+# Donor data is only used from before the held-out episode starts (a build has nothing later), and donor RHS is
+# multiplied by the LHS scale factor. Chosen settings: hod_hh3, P40, swamped values mixed in (Blake, 2026-12-03).
+# =============================================================================
+FALLBACK_POOL = "hod_hh3"
+FALLBACK_STAT = "p40"
+MAX_DONORS = 20                 # best-first; bounds run time (median candidates per constraint is about 12)
+FALLBACK_METHODS = ["own_1", "own_2", "own_all", "donor_best", "donor_median", "donor_pooled", "cv", "no_limit"]
+
+
+def flat_profile(v):
+    return profile_frame([float(v)] * 48)
+
+
+def fallback_one(args):
+    genconid, sense, cv, donor_list = args
+    df_hh = with_episodes(rm.prepare_half_hours(load_rhs(genconid)))
+    eps = np.sort(df_hh["EP"].unique())
+    if len(eps) < 2:
+        return []
+    eligible = eps[1:]
+    held = eligible[np.unique(np.linspace(0, len(eligible) - 1, min(MAX_HOLDOUTS, len(eligible))).round().astype(int))]
+    ep_hours = df_hh[df_hh["lhs"].notna()].groupby("EP").size() * 0.5
+    weight = ep_hours.reindex(eligible).sum() / max(ep_hours.reindex(held).sum(), 1e-9)
+    donors = []
+    for d, scale in donor_list:
+        dh = rm.prepare_half_hours(load_rhs(d))[["date", "hh", "rhs", "no_limit"]]
+        dh.loc[~dh["no_limit"], "rhs"] = dh.loc[~dh["no_limit"], "rhs"] * scale
+        donors.append((d, dh))
+    rows = []
+    for e in held:
+        test = df_hh[df_hh["EP"] == e]
+        start = test["date"].min()
+        prior_eps = eps[eps < e]
+        profs = {"own_all": hod_profile(df_hh[df_hh["EP"] < e], FALLBACK_POOL, FALLBACK_STAT),
+                 "own_1": hod_profile(df_hh[df_hh["EP"] == prior_eps[-1]], FALLBACK_POOL, FALLBACK_STAT),
+                 "no_limit": flat_profile(rm.NO_LIMIT_VALUE)}
+        if len(prior_eps) >= 2:
+            profs["own_2"] = hod_profile(df_hh[df_hh["EP"].isin(prior_eps[-2:])], FALLBACK_POOL, FALLBACK_STAT)
+        if pd.notna(cv):
+            profs["cv"] = flat_profile(cv)
+        avail = [(d, dh[dh["date"] < start]) for d, dh in donors]
+        avail = [(d, t) for d, t in avail if len(t)]
+        if avail:
+            dprofs = [hod_profile(t, FALLBACK_POOL, FALLBACK_STAT) for _, t in avail]
+            profs["donor_best"] = dprofs[0]
+            med = np.median(np.vstack([p["value"].to_numpy() for p in dprofs]), axis=0)
+            profs["donor_median"] = dprofs[0].assign(value=med)
+            profs["donor_pooled"] = hod_profile(pd.concat([t for _, t in avail]), FALLBACK_POOL, FALLBACK_STAT)
+        for method, prof in profs.items():
+            r = raw_scores(prof, test, sense)
+            rows.append({"GENCONID": genconid, "sense": sense, "episode": int(e), "n_prior": len(prior_eps),
+                         "weight": weight, "method": method, "n_donors": len(donor_list), "n_donors_avail": len(avail),
+                         "best_donor": avail[0][0] if avail else None, **r})
+    return rows
+
+
+def fallback():
+    pop = pd.read_csv(OUT_DIR / "population.csv")
+    ok = pop[pop["excluded"].isna() | (pop["excluded"] == "")].copy()
+    t = ok[ok["in_test_set"] & (ok["n_bound_episodes"] >= 2) & (ok["CONSTRAINTTYPE"] != "=") & (ok["rhs_class"] == "dynamic")]
+    terms = pd.read_csv(CACHE / "lhs_terms.csv")
+    cand, _ = family_candidates(ok, terms, t["GENCONID"].tolist())
+    dl = {g: list(zip(c["donor"], c["scale"]))[:MAX_DONORS] for g, c in cand.groupby("GENCONID")}
+    cv = pd.to_numeric(t["CONSTRAINTVALUE"], errors="coerce")
+    cv = cv.where(cv.notna() & (cv != 0) & (cv.abs() < s2.SWAMP_MW))      # placeholder rule as fallback_prep
+    jobs = [(g, s, v, dl.get(g, [])) for g, s, v in zip(t["GENCONID"], t["CONSTRAINTTYPE"].fillna("<="), cv)]
+    print(f"Fallback test: {len(jobs)} dynamic constraints; with a family donor: {sum(1 for j in jobs if j[3])}; "
+          f"usable CONSTRAINTVALUE: {int(cv.notna().sum())}")
+    t0, rows = time.time(), []
+    with ProcessPoolExecutor(HOLDOUT_WORKERS) as ex:
+        for k, r in enumerate(ex.map(fallback_one, jobs, chunksize=2), 1):
+            rows += r
+            if k % 50 == 0:
+                print(f"  {k}/{len(jobs)} ({(time.time() - t0) / 60:.1f} min)")
+    sc = pd.DataFrame(rows)
+    sc.to_csv(OUT_DIR / "fallback_scores.csv.gz", index=False)
+    summarise_fallback(sc)
+
+
+def summarise_fallback(sc):
+    """Each comparison is on the held-out episodes where every method in it exists, so all are scored on the same hours."""
+    keys = ["GENCONID", "episode"]
+    have = sc.groupby(keys + ["method"]).size().unstack("method").reindex(columns=FALLBACK_METHODS).notna()
+    n_prior = sc.drop_duplicates(keys).set_index(keys)["n_prior"].reindex(have.index)
+    comparisons = {
+        "A: donor exists": ["own_1", "own_all", "donor_best", "donor_median", "donor_pooled", "no_limit"],
+        "B: donor and CONSTRAINTVALUE exist": ["own_1", "own_all", "donor_best", "donor_median", "cv", "no_limit"],
+        "C: CONSTRAINTVALUE exists, no donor": ["own_1", "own_all", "cv", "no_limit"],
+        "D: 2+ earlier episodes and a donor": ["own_1", "own_2", "own_all", "donor_best", "donor_median", "donor_pooled"],
+    }
+    out = []
+    for name, methods in comparisons.items():
+        m = have[methods].all(axis=1)
+        if name.startswith("C"):
+            m &= ~have["donor_best"]
+        if name.startswith("D"):
+            m &= n_prior >= 2
+        idx = have.index[m].to_frame(index=False)
+        if idx.empty:
+            continue
+        for method in methods:
+            d = sc[sc["method"] == method].merge(idx, on=keys)
+            out.append({"comparison": name, "method": method, **shares(d), "median_mae": d["mae"].median()})
+    s = pd.DataFrame(out)
+    s.to_csv(OUT_DIR / "fallback_summary.csv", index=False)
+    held = sc.drop_duplicates(keys)
+    print(f"Held-out episodes: {len(held)} over {held['GENCONID'].nunique()} constraints; with a donor available: "
+          f"{(held['n_donors_avail'] > 0).mean():.0%}; with usable CONSTRAINTVALUE: "
+          f"{have['cv'].mean():.0%}")
+    th = sc.groupby(keys)["test_hours"].nunique()
+    print(f"Check: held-out episodes with differing test_hours across methods: {int((th > 1).sum())}")
+    cols = ["comparison", "method", "n_holdouts", "n_constraints", "flow_cut", "loose_binding", "bound_but_off",
+            "flow_cut_while_off", "binding_ratio", "median_mae"]
+    with pd.option_context("display.width", 240, "display.max_rows", 200):
+        print(s[cols].round(3).to_string(index=False))
+
+
 STAGES = {"population": population, "download": download, "holdout": holdout, "sameset": sameset, "variants": variants,
-          "fallback_prep": fallback_prep}
+          "fallback_prep": fallback_prep, "fallback": fallback}
 
 if __name__ == "__main__":
     for name in sys.argv[1:] or ["population"]:

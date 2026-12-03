@@ -1,0 +1,11 @@
+
+===== fallback_prep =====
+Donor pool: 1449 constraints with downloaded history. Non-excluded constraints: 7122, with a family donor: 5932 (exact same LHS: 3248), no LHS terms: 0
+CONSTRAINTVALUE usable: 5125 of 7122
+min_episodes          1    2    4    8
+method                                
+1 constant RHS      150  150  150  150
+2 own history       638  599  474  170
+3a family            20   57  170  462
+3b CONSTRAINTVALUE    4    5   17   26
+3c no limit           1    2    2    5

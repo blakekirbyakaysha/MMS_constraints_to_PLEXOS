@@ -26,8 +26,9 @@ than reality did. So flow-cut alone is only half the picture, and these under-co
   loose_binding_mwh       how much looser (MWh per year; each half-hour's looseness is capped at SWAMP_MW)
   implied_binding_hours   hours the actual flow sits at or past the profile limit (an indicator only: the real flow was
                           capped by the real RHS, not by the profile)
-  binding_ratio           implied_binding_hours / hours the constraint really bound. About 1 means the profile
-                          reproduces how often it binds
+  binding_ratio           implied_binding_hours / hours the constraint really bound. NOT 1 for a perfect profile:
+                          implied uses the half-hour MEAN flow, bound counts ANY 5-minute interval, so the actual RHS
+                          itself scores about 0.5 (system normal; see step2b's "perfect RHS"). Compare with that.
 All of these are hours or MWh per year (shares of the test fold scaled to a year). "=" constraints have no loose / implied
 scores (NaN). Every pooling method is run at every P, and all runs are scored. Only a few runs are drawn in the plots.
 percentile_tradeoff.png shows flow-cut hours against loose-binding hours (totals across constraints): pick P where the

@@ -16,13 +16,20 @@ CAVEAT: "implied" uses the real flow, which was held down by the real RHS. When 
 real RHS, the real flow can't reach it, so implied binding is biased low. In PLEXOS the flow would rise to the profile
 limit. Read the ratio as "how often the profile is at least as tight as reality was", not as a PLEXOS forecast.
 
+PERFECT-RHS BENCHMARK: the ratio a profile should aim for is NOT 1. Scoring the actual RHS itself as the "profile" on
+the same test half-hours gives a ratio of about 0.5 (checked 2026-12-03), because implied binding compares the
+half-hour MEAN flow with the limit while actual binding counts a half-hour if ANY 5-minute interval bound, and the RHS
+and flow move within the half-hour. Per 5-minute interval the perfect ratio is about 1, which confirms the cause. So
+compare each P with the perfect-RHS line ("vs_perfect" = implied hours / the perfect RHS's implied hours).
+
 Outputs go to outputs\\rhs_method_test\\binding_ratio\\ (overwritten each run):
   1_ratio_by_time_of_day.png   binding hours by half-hour (actual vs implied), and the ratio by half-hour
   2_ratio_heatmap_month_hh.png binding ratio for each month x half-hour cell, P50
   3_implied_vs_actual.png      per constraint: implied vs actual binding hours, one panel per P
   4_ratio_by_constraint.png    spread of the per-constraint ratio at each P
   5_timing_agreement.png       recall / precision / phi against P, and recall / precision by time of day at P50
-  binding_by_constraint.csv    per constraint x P: hours, ratio, recall, precision, phi
+  binding_by_constraint.csv    per constraint x P: hours, ratio, recall, precision, phi, and the perfect RHS's
+                               implied hours / ratio (perfect_*), its 5-minute ratio, and vs_perfect
   binding_by_hh.csv            totals per P x half-hour
 """
 from pathlib import Path
@@ -89,8 +96,8 @@ def counts_for_constraint(df_hh):
     fold_b = df_hh[df_hh["week"] % 2 == 1]
     if fold_a["week"].nunique() < MIN_WEEKS_PER_FOLD or fold_b["week"].nunique() < MIN_WEEKS_PER_FOLD:
         return None
-    by_hh = np.zeros((len(PS), 48, 3))
-    by_month = np.zeros((len(PS), 12, 3))
+    by_hh = np.zeros((len(PS) + 1, 48, 3))             # last row: the perfect RHS (the actual RHS as the profile)
+    by_month = np.zeros((len(PS) + 1, 12, 3))
     n = 0
     stats = [f"p{p}" for p in PS]
     for train, test in [(fold_a, fold_b), (fold_b, fold_a)]:
@@ -100,6 +107,10 @@ def counts_for_constraint(df_hh):
         hh = test["hh"].to_numpy()
         lhs = test["lhs"].to_numpy()
         actual = test["binding_hh"].to_numpy()
+        perfect = ~test["no_limit"].to_numpy() & (lhs >= test["rhs"].to_numpy() - FLOW_TOLERANCE_MW)
+        for k, flag in enumerate([actual, perfect, actual & perfect]):
+            by_hh[-1, :, k] += np.bincount(hh[flag] - 1, minlength=48)
+            by_month[-1, :, k] += np.bincount(month[flag] - 1, minlength=12)
         for i, (stat, (prof, _)) in enumerate(rhs_methods.profile_many(train, METHOD, stats).items()):
             grid = np.full((13, 49), np.nan)
             grid[prof["month"].to_numpy(), prof["hh"].to_numpy()] = prof["value"].to_numpy()
@@ -113,6 +124,16 @@ def counts_for_constraint(df_hh):
     return by_hh, by_month, n
 
 
+def perfect_ratio_5min(rhs):
+    """The perfect RHS's binding ratio per 5-minute interval: flow within FLOW_TOLERANCE_MW of that interval's RHS vs
+    bound in that interval."""
+    r = rhs.assign(RHS=pd.to_numeric(rhs["RHS"], errors="coerce"), LHS=pd.to_numeric(rhs["LHS"], errors="coerce"))
+    r = r.dropna(subset=["RHS", "LHS"])
+    r = r[r["RHS"].abs() < rhs_methods.SENTINEL]
+    bound = (r["MARGINALVALUE"] != 0).sum()
+    return (r["LHS"] >= r["RHS"] - FLOW_TOLERANCE_MW).sum() / bound if bound else np.nan
+
+
 def phi(a, b, both, n):
     """Correlation of two yes/no series from their counts."""
     d = np.sqrt(a * b * (n - a) * (n - b))
@@ -123,7 +144,7 @@ def collect():
     shortlist = pd.read_csv(SHORTLIST_FILE)
     ticked = shortlist[shortlist["include"].astype(str).str.strip().str.lower() == "y"].sort_values("rank")
     ticked = ticked[ticked["CONSTRAINTTYPE"].fillna("<=") == "<="]      # ratio is defined for "<=" only (step2)
-    rows, hh_tot, month_tot = [], np.zeros((len(PS), 48, 3)), np.zeros((len(PS), 12, 3))
+    rows, hh_tot, month_tot = [], np.zeros((len(PS) + 1, 48, 3)), np.zeros((len(PS) + 1, 12, 3))
     for genconid in ticked["GENCONID"]:
         rhs = cached_rhs(genconid)
         if rhs is None:
@@ -138,12 +159,15 @@ def collect():
         scale = HOURS_PER_YEAR / n / 2                    # half-hour counts -> hours per year
         hh_tot += by_hh * scale
         month_tot += by_month * scale
+        pa, pb, pboth = by_hh[-1].sum(axis=0)
+        perfect = {"perfect_implied_hours": pb * scale, "perfect_both_hours": pboth * scale,
+                   "perfect_ratio": pb / pa if pa else np.nan, "perfect_ratio_5min": perfect_ratio_5min(rhs)}
         for i, p in enumerate(PS):
             a, b, both = by_hh[i].sum(axis=0)
             rows.append({"GENCONID": genconid, "P": p, "actual_hours": a * scale, "implied_hours": b * scale,
                          "both_hours": both * scale, "binding_ratio": b / a if a else np.nan,
                          "recall": both / a if a else np.nan, "precision": both / b if b else np.nan,
-                         "phi": phi(a, b, both, n)})
+                         "phi": phi(a, b, both, n), **perfect, "vs_perfect": b / pb if pb else np.nan})
         print(f"  {genconid}: {n} test half-hours")
     return pd.DataFrame(rows), hh_tot, month_tot
 
@@ -207,6 +231,7 @@ def chart_time_of_day(hh_tot):
     for p in LINE_PS:
         i = PS.index(p)
         ax1.plot(HOURS, hh_tot[i, :, 1], color=P_COLOURS[p], lw=2, label=f"Implied, P{p}")
+    ax1.plot(HOURS, hh_tot[-1, :, 1], color=INK, lw=1.5, ls="--", label="Implied, perfect RHS (the target)")
     ax1.set_ylabel("Binding hours per year\n(sum over constraints, per half-hour)")
     ax1.set_title(f"When constraints bind: actual vs implied by the {METHOD} profile (out-of-sample)")
     ax1.legend(loc="upper left", ncol=1)
@@ -217,8 +242,11 @@ def chart_time_of_day(hh_tot):
         ratio = hh_tot[i, :, 1] / np.where(hh_tot[i, :, 0] > 0, hh_tot[i, :, 0], np.nan)
         ax2.plot(HOURS, ratio, color=P_COLOURS[p], lw=2, label=f"P{p}")
         ax2.text(24.2, ratio[-1], f"P{p}", color=INK, va="center", fontsize=9)
-    ax2.axhline(1, color=INK2, lw=1, ls="--")
-    ax2.text(12, 1.02, "ratio = 1: binds as often as reality", color=INK2, fontsize=8, va="bottom", ha="center")
+    perfect = hh_tot[-1, :, 1] / np.where(hh_tot[-1, :, 0] > 0, hh_tot[-1, :, 0], np.nan)
+    ax2.plot(HOURS, perfect, color=INK, lw=1.5, ls="--")
+    ax2.text(24.2, perfect[-1], "Perfect RHS", color=INK, va="center", fontsize=9)
+    ax2.text(12, np.nanmax(perfect) * 1.03, "perfect RHS = the target (not 1: half-hour scoring)", color=INK2,
+             fontsize=8, va="bottom", ha="center")
     ax2.set_ylabel("Binding ratio\n(implied ÷ actual hours)")
     ax2.set_title("Binding ratio by time of day")
     ax2.set_ylim(bottom=0)
@@ -288,21 +316,25 @@ def chart_ratio_spread(per):
     fig, ax = plt.subplots(figsize=(9, 5))
     rng = np.random.default_rng(0)
     floor = 0.01
-    for j, p in enumerate(PS):
-        r = per.loc[per["P"] == p, "binding_ratio"].dropna().clip(lower=floor)
+    cols = [("perfect", per.drop_duplicates("GENCONID")["perfect_ratio"])] + \
+           [(p, per.loc[per["P"] == p, "binding_ratio"]) for p in PS]
+    for j, (p, r) in enumerate(cols):
+        r = r.dropna().clip(lower=floor)
         x = j + rng.uniform(-0.18, 0.18, len(r))
-        ax.scatter(x, r, s=22, color="#257de0", alpha=0.55, edgecolor="white", linewidth=0.8, zorder=3)
+        ax.scatter(x, r, s=22, color=INK2 if p == "perfect" else "#257de0", alpha=0.55, edgecolor="white",
+                   linewidth=0.8, zorder=3)
         q1, med, q3 = np.percentile(r, [25, 50, 75])
         ax.plot([j - 0.28, j + 0.28], [med, med], color=INK, lw=2.5, zorder=4)
         ax.plot([j, j], [q1, q3], color=INK, lw=1.2, zorder=4)
         ax.text(j + 0.32, med, f"{med:.2f}", va="center", fontsize=9, color=INK)
-    ax.axhline(1, color=INK2, lw=1, ls="--")
+    ax.axhline(per.drop_duplicates("GENCONID")["perfect_ratio"].median(), color=INK2, lw=1, ls="--")
     ax.set_yscale("log")
-    ax.set_xticks(range(len(PS)))
-    ax.set_xticklabels([f"P{p}" for p in PS])
+    ax.set_xticks(range(len(cols)))
+    ax.set_xticklabels(["Perfect\nRHS"] + [f"P{p}" for p in PS])
     ax.set_xlabel(f"Profile percentile ({METHOD})")
     ax.set_ylabel(f"Binding ratio per constraint (log; zeros shown at {floor})")
-    ax.set_title("Spread of the binding ratio across constraints (bar = median, line = middle half)")
+    ax.set_title("Spread of the binding ratio across constraints (bar = median, line = middle half;\n"
+                 "dashed = perfect RHS median, the target)")
     ax.grid(axis="x", visible=False)
     save(fig, "4_ratio_by_constraint.png")
 
@@ -365,8 +397,15 @@ def main():
     tot["median_ratio"] = per.groupby("P")["binding_ratio"].median()
     tot["median_phi"] = per.groupby("P")["phi"].median()
     tot["spearman_hours"] = per.groupby("P").apply(lambda d: d["actual_hours"].corr(d["implied_hours"], method="spearman"))
+    one = per.drop_duplicates("GENCONID")
+    tot["vs_perfect"] = tot["implied_hours"] / one["perfect_implied_hours"].sum()
+    tot["median_vs_perfect"] = per.groupby("P")["vs_perfect"].median()
     print(f"\n{per['GENCONID'].nunique()} constraints. Totals (hours per year) and agreement by P:")
     print(tot.round(2).to_string())
+    print(f"\nPerfect RHS (the actual RHS as the profile), the target for the ratio: pooled ratio "
+          f"{one['perfect_implied_hours'].sum() / one['actual_hours'].sum():.2f}, median {one['perfect_ratio'].median():.2f}, "
+          f"recall {one['perfect_both_hours'].sum() / one['actual_hours'].sum():.2f}; per 5-minute interval: median "
+          f"{one['perfect_ratio_5min'].median():.2f}. vs_perfect = implied hours / the perfect RHS's implied hours.")
     print(f"\nFiles written to {OUT_DIR}")
 
 

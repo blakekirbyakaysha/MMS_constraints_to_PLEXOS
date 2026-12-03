@@ -1,0 +1,6 @@
+
+===== benchmark =====
+Perfect-RHS benchmark: 808 constraints (590 dynamic)
+rhs_class  n_constraints  n_holdouts  binding_ratio  binding_ratio_median  flow_cut_share  bound_and_implied_share  binding_ratio_5min  binding_ratio_5min_median
+ constant            218        1740          2.177                 0.880             0.0                    0.845               2.649                      1.158
+  dynamic            590        4209          0.617                 0.438             0.0                    0.611               1.059                      1.014

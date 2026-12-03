@@ -8,8 +8,8 @@ Flow-cut score (plain words): for each half-hour in the test fold, did the ACTUA
 side, LHS) exceed the limit the profile would have set? If so, the market model would have had to cut a flow that
 really happened. That is over-constraining, measured directly. Reported as hours per year:
   flow_cut_hours          all hours where actual flow was above the profile limit (by more than FLOW_TOLERANCE_MW)
-  flow_cut_swamped_hours  the part of that where the real constraint was swamped (RHS >= SWAMP_MW, i.e. switched off)
-  bound_but_off_hours     hours the constraint really bound (MARGINALVALUE != 0) but the profile says "off" (>= SWAMP_MW):
+  flow_cut_swamped_hours  the part of that where the real constraint was swamped (RHS >= SWAMP_MW, or <= -SWAMP_MW for ">=", i.e. switched off)
+  bound_but_off_hours     hours the constraint really bound (MARGINALVALUE != 0) but the profile says "off" (as above):
                           under-constraining, the opposite risk
 Needs the actual flow, downloaded once to cache/constraint_data/ (several minutes the first time). It is an indicator, not
 proof: the market model can push harder than actual dispatch did.
@@ -119,10 +119,12 @@ def score_profile(prof, test_hh, sense="<="):
             else:                                        # "<="
                 cut_amount, loose_amount, implied = dev, gap, m["lhs"] >= m["value"] - tol
             cut = cut_amount > tol                       # model would cut a real flow (over-constraining)
-            swamped = m["rhs"] >= SWAMP_MW
+            # switched off ("swamped"): a very loose limit, i.e. >= SWAMP_MW for "<=" and <= -SWAMP_MW for ">="
+            off_sign = -1 if sense == ">=" else 1
+            swamped = m["rhs"] * off_sign >= SWAMP_MW
             flow["flow_cut_hours"] = cut.sum() * scale
             flow["flow_cut_swamped_hours"] = (cut & swamped).sum() * scale
-            flow["bound_but_off_hours"] = (m["binding_hh"] & (m["value"] >= SWAMP_MW)).sum() * scale
+            flow["bound_but_off_hours"] = (m["binding_hh"] & (m["value"] * off_sign >= SWAMP_MW)).sum() * scale
             flow["flow_cut_mwh"] = cut_amount[cut].sum() * scale        # sum(MW) x 0.5 h, over (n x 0.5 h) of data, x a year
             if loose_amount is not None:
                 # really bound, finite real RHS, but the profile limit is looser (model allows more flow than reality)

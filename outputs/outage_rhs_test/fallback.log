@@ -1,39 +1,92 @@
 
 ===== fallback =====
-Fallback test: 590 dynamic constraints; with a family donor: 551; usable CONSTRAINTVALUE: 414
-  50/590 (0.8 min)
-  100/590 (1.2 min)
-  150/590 (1.6 min)
-  200/590 (2.0 min)
-  250/590 (2.2 min)
-  300/590 (2.4 min)
-  350/590 (2.6 min)
-  400/590 (2.8 min)
-  450/590 (3.0 min)
-  500/590 (3.3 min)
-  550/590 (3.4 min)
-Held-out episodes: 4209 over 590 constraints; with a donor available: 93%; with usable CONSTRAINTVALUE: 64%
+Fallback test: 590 dynamic constraints; with a family donor: 527; usable CONSTRAINTVALUE: 414; single-term LHS: 288
+  50/590 (0.3 min)
+  100/590 (0.6 min)
+  150/590 (0.8 min)
+  200/590 (1.0 min)
+  250/590 (1.2 min)
+  300/590 (1.6 min)
+  350/590 (2.1 min)
+  400/590 (2.3 min)
+  450/590 (2.4 min)
+  500/590 (2.7 min)
+  550/590 (2.7 min)
+Held-out episodes: 4209 over 590 constraints; with a donor available: 87%; with usable CONSTRAINTVALUE: 64%
 Check: held-out episodes with differing test_hours across methods: 0
-                         comparison       method  n_holdouts  n_constraints  flow_cut  loose_binding  bound_but_off  flow_cut_while_off  binding_ratio  median_mae
-                    A: donor exists        own_1        3902            547     0.033          0.582          0.221               0.005          0.688      42.972
-                    A: donor exists      own_all        3902            547     0.026          0.503          0.135               0.001          0.674      43.051
-                    A: donor exists   donor_best        3902            547     0.042          0.643          0.192               0.003          1.197     157.924
-                    A: donor exists donor_median        3902            547     0.041          0.647          0.105               0.012          1.160     298.009
-                    A: donor exists donor_pooled        3902            547     0.039          0.635          0.164               0.006          1.491     243.730
-                    A: donor exists     no_limit        3902            547     0.007          0.999          1.000               0.000          0.128   99014.388
- B: donor and CONSTRAINTVALUE exist        own_1        2436            380     0.056          0.520          0.038               0.007          0.765      54.089
- B: donor and CONSTRAINTVALUE exist      own_all        2436            380     0.044          0.537          0.048               0.002          0.611      49.847
- B: donor and CONSTRAINTVALUE exist   donor_best        2436            380     0.077          0.680          0.113               0.004          1.027     141.261
- B: donor and CONSTRAINTVALUE exist donor_median        2436            380     0.057          0.687          0.050               0.003          0.762     144.945
- B: donor and CONSTRAINTVALUE exist           cv        2436            380     0.100          0.641          0.000               0.005          1.296     152.142
- B: donor and CONSTRAINTVALUE exist     no_limit        2436            380     0.000          1.000          1.000               0.000          0.000   99570.166
-C: CONSTRAINTVALUE exists, no donor        own_1         239             46     0.023          0.549          0.016               0.000          0.607      34.918
-C: CONSTRAINTVALUE exists, no donor      own_all         239             46     0.018          0.581          0.017               0.000          0.492      28.002
-C: CONSTRAINTVALUE exists, no donor           cv         239             46     0.056          0.797          0.000               0.021          1.229     106.835
-C: CONSTRAINTVALUE exists, no donor     no_limit         239             46     0.000          1.000          1.000               0.000          0.000   99816.596
- D: 2+ earlier episodes and a donor        own_1        3371            484     0.029          0.599          0.251               0.005          0.643      43.489
- D: 2+ earlier episodes and a donor        own_2        3371            484     0.030          0.492          0.132               0.010          0.804      39.014
- D: 2+ earlier episodes and a donor      own_all        3371            484     0.021          0.508          0.151               0.001          0.627      43.780
- D: 2+ earlier episodes and a donor   donor_best        3371            484     0.040          0.637          0.191               0.003          1.265     153.005
- D: 2+ earlier episodes and a donor donor_median        3371            484     0.039          0.633          0.107               0.012          1.219     331.883
- D: 2+ earlier episodes and a donor donor_pooled        3371            484     0.037          0.616          0.164               0.005          1.567     239.815
+         subset                                                       comparison             method  n_holdouts  n_constraints  flow_cut  loose_binding  bound_but_off  flow_cut_while_off  binding_ratio  median_mae
+            all                                                  A: donor exists              own_1        3653            521     0.035          0.582          0.220               0.005          0.688      45.146
+            all                                                  A: donor exists            own_all        3653            521     0.027          0.502          0.133               0.001          0.676      46.549
+            all                                                  A: donor exists         donor_best        3653            521     0.050          0.615          0.119               0.007          1.036     225.679
+            all                                                  A: donor exists       donor_median        3653            521     0.057          0.572          0.034               0.021          1.228     235.465
+            all                                                  A: donor exists donor_median_loose        3653            521     0.042          0.659          0.079               0.014          0.901     234.212
+            all                                                  A: donor exists       donor_pooled        3653            521     0.040          0.643          0.138               0.005          0.859     228.198
+            all                                                  A: donor exists           no_limit        3653            521     0.000          1.000          1.000               0.000          0.000   99089.148
+            all                               B: donor and CONSTRAINTVALUE exist              own_1        2418            373     0.056          0.521          0.037               0.007          0.766      54.043
+            all                               B: donor and CONSTRAINTVALUE exist            own_all        2418            373     0.044          0.538          0.047               0.002          0.612      49.797
+            all                               B: donor and CONSTRAINTVALUE exist         donor_best        2418            373     0.083          0.659          0.050               0.005          1.079     131.965
+            all                               B: donor and CONSTRAINTVALUE exist       donor_median        2418            373     0.068          0.635          0.012               0.005          0.900     130.043
+            all                               B: donor and CONSTRAINTVALUE exist donor_median_loose        2418            373     0.053          0.704          0.015               0.004          0.697     136.276
+            all                               B: donor and CONSTRAINTVALUE exist                 cv        2418            373     0.100          0.641          0.000               0.005          1.292     151.729
+            all                               B: donor and CONSTRAINTVALUE exist           no_limit        2418            373     0.000          1.000          1.000               0.000          0.000   99572.398
+            all C: CONSTRAINTVALUE exists, no donor with data before the episode              own_1         257             55     0.022          0.530          0.035               0.000          0.598      35.405
+            all C: CONSTRAINTVALUE exists, no donor with data before the episode            own_all         257             55     0.017          0.560          0.035               0.000          0.491      28.518
+            all C: CONSTRAINTVALUE exists, no donor with data before the episode                 cv         257             55     0.060          0.778          0.000               0.026          1.301     110.897
+            all C: CONSTRAINTVALUE exists, no donor with data before the episode           no_limit         257             55     0.000          1.000          1.000               0.000          0.000   99777.714
+            all                               D: 2+ earlier episodes and a donor              own_1        3157            461     0.030          0.599          0.250               0.006          0.643      45.444
+            all                               D: 2+ earlier episodes and a donor              own_2        3157            461     0.031          0.491          0.129               0.010          0.806      41.962
+            all                               D: 2+ earlier episodes and a donor            own_all        3157            461     0.022          0.507          0.149               0.001          0.629      46.714
+            all                               D: 2+ earlier episodes and a donor         donor_best        3157            461     0.048          0.606          0.121               0.007          1.076     227.771
+            all                               D: 2+ earlier episodes and a donor       donor_median        3157            461     0.054          0.558          0.037               0.021          1.266     255.466
+            all                               D: 2+ earlier episodes and a donor donor_median_loose        3157            461     0.039          0.647          0.086               0.014          0.918     248.133
+            all                               D: 2+ earlier episodes and a donor       donor_pooled        3157            461     0.037          0.627          0.140               0.005          0.876     226.064
+single-term LHS                                                  A: donor exists              own_1        1827            249     0.018          0.649          0.372               0.002          0.473       9.009
+single-term LHS                                                  A: donor exists            own_all        1827            249     0.017          0.472          0.201               0.001          0.655      12.841
+single-term LHS                                                  A: donor exists         donor_best        1827            249     0.044          0.608          0.194               0.008          1.083     316.043
+single-term LHS                                                  A: donor exists       donor_median        1827            249     0.042          0.557          0.060               0.028          1.177    4172.634
+single-term LHS                                                  A: donor exists donor_median_loose        1827            249     0.028          0.654          0.142               0.017          0.832     530.736
+single-term LHS                                                  A: donor exists       donor_pooled        1827            249     0.024          0.639          0.247               0.004          0.709     318.000
+single-term LHS                                                  A: donor exists           no_limit        1827            249     0.000          1.000          1.000               0.000          0.000   94585.676
+single-term LHS                               B: donor and CONSTRAINTVALUE exist              own_1         689            113     0.056          0.545          0.040               0.003          0.545      15.236
+single-term LHS                               B: donor and CONSTRAINTVALUE exist            own_all         689            113     0.053          0.535          0.050               0.001          0.512      14.557
+single-term LHS                               B: donor and CONSTRAINTVALUE exist         donor_best         689            113     0.155          0.724          0.085               0.004          1.245      87.938
+single-term LHS                               B: donor and CONSTRAINTVALUE exist       donor_median         689            113     0.057          0.711          0.029               0.005          0.491      48.708
+single-term LHS                               B: donor and CONSTRAINTVALUE exist donor_median_loose         689            113     0.046          0.773          0.037               0.004          0.408      53.805
+single-term LHS                               B: donor and CONSTRAINTVALUE exist                 cv         689            113     0.063          0.754          0.000               0.004          0.529      40.478
+single-term LHS                               B: donor and CONSTRAINTVALUE exist           no_limit         689            113     0.000          1.000          1.000               0.000          0.000   99895.083
+single-term LHS C: CONSTRAINTVALUE exists, no donor with data before the episode              own_1          59             18     0.001          0.262          0.100               0.000          0.564       0.000
+single-term LHS C: CONSTRAINTVALUE exists, no donor with data before the episode            own_all          59             18     0.001          0.276          0.100               0.000          0.560       0.000
+single-term LHS C: CONSTRAINTVALUE exists, no donor with data before the episode                 cv          59             18     0.068          0.269          0.000               0.068          1.789       0.001
+single-term LHS C: CONSTRAINTVALUE exists, no donor with data before the episode           no_limit          59             18     0.000          1.000          1.000               0.000          0.000   99941.025
+single-term LHS                               D: 2+ earlier episodes and a donor              own_1        1592            211     0.015          0.664          0.400               0.002          0.418       9.551
+single-term LHS                               D: 2+ earlier episodes and a donor              own_2        1592            211     0.028          0.444          0.177               0.015          0.889       9.009
+single-term LHS                               D: 2+ earlier episodes and a donor            own_all        1592            211     0.014          0.470          0.215               0.000          0.616      14.867
+single-term LHS                               D: 2+ earlier episodes and a donor         donor_best        1592            211     0.045          0.587          0.184               0.007          1.140     312.121
+single-term LHS                               D: 2+ earlier episodes and a donor       donor_median        1592            211     0.042          0.540          0.063               0.028          1.222    4780.898
+single-term LHS                               D: 2+ earlier episodes and a donor donor_median_loose        1592            211     0.027          0.641          0.146               0.017          0.854    1525.142
+single-term LHS                               D: 2+ earlier episodes and a donor       donor_pooled        1592            211     0.023          0.621          0.236               0.004          0.734     309.000
+ multi-term LHS                                                  A: donor exists              own_1        1826            272     0.054          0.501          0.038               0.009          0.945      80.563
+ multi-term LHS                                                  A: donor exists            own_all        1826            272     0.040          0.539          0.052               0.003          0.702      81.032
+ multi-term LHS                                                  A: donor exists         donor_best        1826            272     0.057          0.623          0.030               0.006          0.979     197.066
+ multi-term LHS                                                  A: donor exists       donor_median        1826            272     0.075          0.591          0.002               0.012          1.289     198.623
+ multi-term LHS                                                  A: donor exists donor_median_loose        1826            272     0.057          0.665          0.004               0.010          0.984     211.763
+ multi-term LHS                                                  A: donor exists       donor_pooled        1826            272     0.060          0.647          0.008               0.007          1.039     201.041
+ multi-term LHS                                                  A: donor exists           no_limit        1826            272     0.000          1.000          1.000               0.000          0.000   99290.035
+ multi-term LHS                               B: donor and CONSTRAINTVALUE exist              own_1        1729            260     0.056          0.506          0.035               0.009          0.908      79.032
+ multi-term LHS                               B: donor and CONSTRAINTVALUE exist            own_all        1729            260     0.041          0.541          0.045               0.002          0.676      77.573
+ multi-term LHS                               B: donor and CONSTRAINTVALUE exist         donor_best        1729            260     0.060          0.618          0.027               0.005          0.972     181.508
+ multi-term LHS                               B: donor and CONSTRAINTVALUE exist       donor_median        1729            260     0.072          0.586          0.000               0.005          1.163     184.344
+ multi-term LHS                               B: donor and CONSTRAINTVALUE exist donor_median_loose        1729            260     0.055          0.660          0.000               0.004          0.884     201.774
+ multi-term LHS                               B: donor and CONSTRAINTVALUE exist                 cv        1729            260     0.112          0.568          0.000               0.005          1.783     230.759
+ multi-term LHS                               B: donor and CONSTRAINTVALUE exist           no_limit        1729            260     0.000          1.000          1.000               0.000          0.000   99320.495
+ multi-term LHS C: CONSTRAINTVALUE exists, no donor with data before the episode              own_1         198             37     0.027          0.614          0.014               0.000          0.609      48.979
+ multi-term LHS C: CONSTRAINTVALUE exists, no donor with data before the episode            own_all         198             37     0.022          0.650          0.015               0.000          0.469      38.135
+ multi-term LHS C: CONSTRAINTVALUE exists, no donor with data before the episode                 cv         198             37     0.057          0.940          0.000               0.015          1.147     136.719
+ multi-term LHS C: CONSTRAINTVALUE exists, no donor with data before the episode           no_limit         198             37     0.000          1.000          1.000               0.000          0.000   99613.068
+ multi-term LHS                               D: 2+ earlier episodes and a donor              own_1        1565            250     0.050          0.510          0.042               0.010          0.954      79.578
+ multi-term LHS                               D: 2+ earlier episodes and a donor              own_2        1565            250     0.035          0.556          0.063               0.004          0.691      76.140
+ multi-term LHS                               D: 2+ earlier episodes and a donor            own_all        1565            250     0.033          0.557          0.058               0.002          0.648      78.031
+ multi-term LHS                               D: 2+ earlier episodes and a donor         donor_best        1565            250     0.052          0.633          0.034               0.005          0.987     203.990
+ multi-term LHS                               D: 2+ earlier episodes and a donor       donor_median        1565            250     0.071          0.582          0.002               0.012          1.328     199.180
+ multi-term LHS                               D: 2+ earlier episodes and a donor donor_median_loose        1565            250     0.054          0.656          0.004               0.009          1.007     214.544
+ multi-term LHS                               D: 2+ earlier episodes and a donor       donor_pooled        1565            250     0.057          0.634          0.008               0.006          1.072     203.257

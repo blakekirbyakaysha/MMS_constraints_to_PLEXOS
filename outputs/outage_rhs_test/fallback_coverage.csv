@@ -1,21 +1,21 @@
 min_episodes,method,constraints,bound_last_24m,binding_hours_24m
 1,1 constant RHS,150,46,5768
 1,2 own history,638,211,4405
-1,3a family,20,0,0
-1,3b CONSTRAINTVALUE,4,0,0
+1,3a family,19,0,0
+1,3b CONSTRAINTVALUE,5,0,0
 1,3c no limit,1,0,0
 2,1 constant RHS,150,46,5768
 2,2 own history,599,203,4386
-2,3a family,57,7,18
-2,3b CONSTRAINTVALUE,5,1,2
-2,3c no limit,2,0,0
+2,3a family,51,6,18
+2,3b CONSTRAINTVALUE,9,2,2
+2,3c no limit,4,0,0
 4,1 constant RHS,150,46,5768
 4,2 own history,474,169,3855
-4,3a family,170,38,532
-4,3b CONSTRAINTVALUE,17,4,18
-4,3c no limit,2,0,0
+4,3a family,164,37,532
+4,3b CONSTRAINTVALUE,21,5,18
+4,3c no limit,4,0,0
 8,1 constant RHS,150,46,5768
 8,2 own history,170,79,2413
-8,3a family,462,121,1957
-8,3b CONSTRAINTVALUE,26,8,32
-8,3c no limit,5,3,3
+8,3a family,450,118,1953
+8,3b CONSTRAINTVALUE,34,10,36
+8,3c no limit,9,4,3

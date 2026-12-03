@@ -107,10 +107,15 @@ How the outage constraints are chosen:
 - **Constraints:** every constraint in those sets, minus step1's exclusions (listed in `outage_excluded.csv`).
 - **Ticked by default:** constraints that bound in the last 24 months, plus those with a constant RHS, provided the
   profile can bind (`can_bind`: below 5,000 MW in at least one half-hour).
-- **RHS** (`rhs_method` column): 48 half-hour values, the same every day of a window. The first method that applies:
-  1 constant RHS, used exactly; 2 own history (P40 of each half-hour and its neighbours, P60 for ">=");
+- **RHS** (`rhs_method` column): 48 half-hour values per month, the same every day of that month. The first method
+  that applies: 1 constant RHS, used exactly; 2 own history (P40 of each half-hour and its neighbours, P60 for ">=");
   3 median of similar constraints ("family donors"); 4 CONSTRAINTVALUE; 5 no limit. Methods 3 to 5 are weaker:
   they have `rhs_weak = y` and are listed in `issues.csv`. The full rule is in [docs/outage_rhs.md](docs/outage_rhs.md).
+- **Line ratings** (`2 own_history + rating`): when a constraint's RHS formula contains the rating of the line it
+  protects (most thermal constraints), its own history is used with the rating taken out, and the rating AEMO
+  typically uses in that month and half-hour is added back. This corrects history from another season. The
+  `rhs_rating` column names the rating and its factor; ratings come from `mms.network_realtimerating` and are cached
+  in `cache\ratings\`. See "Line ratings" in [docs/outage_rhs.md](docs/outage_rhs.md).
 - **Equality constraints** can't be switched off by their RHS, so each is built as a pair with the same LHS,
   `_MMSOUT_LE` ("<=") and `_MMSOUT_GE` (">="), using the median RHS. Inside the windows the pair holds the LHS at the
   RHS; outside, both have no limit. `issues.csv` lists each pair.
@@ -190,3 +195,4 @@ repo root, e.g. `python analysis\step2_test_rhs_methods.py`.
 | `step2_test_rhs_methods.py`, `step2b_binding_ratio_charts.py` | Which pooling and percentile for the system-normal RHS? | [docs/system_normal_method.md](docs/system_normal_method.md) | `outputs\rhs_method_test\` |
 | `outage_checks.py`, `outage_check_overlap.py` | Is the NOS a usable source? Horizon, statuses, overlap with system normal | [docs/outage_constraints.md](docs/outage_constraints.md) | `outputs\outage_checks\` |
 | `outage_rhs_test.py` | How to set the RHS of an outage constraint | [docs/outage_rhs.md](docs/outage_rhs.md) | `outputs\outage_rhs_test\` |
+| `outage_rating_test.py` | Do line ratings improve the outage RHS? | [docs/outage_rhs.md](docs/outage_rhs.md), "Line ratings" | `outputs\outage_rating_test\` |

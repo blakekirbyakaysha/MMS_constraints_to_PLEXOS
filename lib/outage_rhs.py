@@ -5,6 +5,10 @@ For each constraint, the first method that applies:
                       (fixed: CONSTRAINTVALUE). Used exactly.
   2 own_history       at least MIN_EPISODES past episode in dispatch: hour-of-day profile, P40 of each half-hour
                       with the half-hour either side ("hod_hh3"), all episodes pooled, switched-off values kept.
+                      With a line rating (rating_profile), when the latest RHS formula has exactly one rating term:
+                      the P40 is taken of RHS minus factor x rating (the "residual"), and factor x the rating's
+                      2-year mean for that month and half-hour is added back. So the profile varies by month.
+                      See "LINE RATINGS" below and docs/outage_rhs.md.
   3 family_donors     per half-hour, the median of up to MAX_DONORS similar constraints' profiles (tighter middle
                       value when the count is even).
   4 constraintvalue   CONSTRAINTVALUE, unless it is a placeholder (0, or |value| >= SWAMP_MW).
@@ -160,6 +164,12 @@ def donor_median(donor_hh, sense):
     return (np.max if sense == ">=" else np.min)(middle, axis=0)
 
 
+def by_month(vals):
+    """A 48-value profile as 12 x 48 (the same in every month); 12 x 48 profiles are returned as they are."""
+    vals = np.asarray(vals, dtype=float)
+    return vals if vals.ndim == 2 else np.tile(vals, (12, 1))
+
+
 def cv_usable(cv):
     """Method 4: CONSTRAINTVALUE is usable unless missing, 0 or |value| >= SWAMP_MW (placeholders)."""
     cv = pd.to_numeric(cv, errors="coerce")
@@ -211,3 +221,149 @@ def family_candidates(terms, targets, donors, sense):
             rows.append((g, donors[j], float(c[j]), float(scale[i, j])))
     cand = pd.DataFrame(rows, columns=["GENCONID", "donor", "cosine", "scale"])
     return cand.sort_values(["GENCONID", "cosine"], ascending=[True, False]).reset_index(drop=True)
+
+
+# =============================================================================
+# LINE RATINGS (method 2 with a rating)
+#
+# Most thermal constraints have one "E" (entered value) term in their RHS formula: the rating of the line they
+# protect, e.g. NRATSE_WLON947. The formula is roughly
+#     RHS = Scale x (rating - line flows - operating margin) + generators on the LHS
+# so the rating enters the RHS as factor x rating, with factor = the E term's FACTOR x the FACTOR of each plain U
+# ("Scale") term after it (the formula is a stack, and a U term with no OPERATION multiplies everything above it).
+# AEMO publishes the rating dispatch used in every 5-minute interval (mms.network_realtimerating), including the
+# seasonal / day-night / ambient-temperature changes that an outage constraint's few past episodes can't show.
+#
+# rating_profile splits each past RHS into factor x rating (known) and the residual (the flows, unknown), takes
+# the P40 of the residual as method 2 does, and adds back factor x the rating expected in each month and half-hour
+# (its mean over the CLIM_YEARS before the history end). Tested in analysis/outage_rating_test.py (docs/outage_rhs.md,
+# "Line ratings"): at the same flow cut, about 3 points less loose binding than plain method 2, more when the
+# outage falls in a season the history hasn't seen.
+# =============================================================================
+CLIM_YEARS = 2              # years of rating history averaged for the rating added back
+
+
+def formula_versions(ids):
+    """Every RHS formula version (SCOPE = 'DS', highest VERSIONNO per EFFECTIVEDATE) of these constraints, one row each:
+    GENCONID, EFFECTIVEDATE, VERSIONNO, n_e (E terms), e_spd and e_factor (effective factor, see above) when n_e == 1."""
+    ids = sorted(ids)
+    cols = ["GENCONID", "EFFECTIVEDATE", "VERSIONNO", "n_e", "e_spd", "e_factor"]
+    parts = []
+    for i in range(0, len(ids), 100):
+        in_list = ",".join("'" + g.replace("'", "''") + "'" for g in ids[i:i + 100])
+        p = q.run_query(f"SELECT GENCONID, EFFECTIVEDATE, VERSIONNO, TERMID, SPD_ID, SPD_TYPE, FACTOR, OPERATION "
+                        f"FROM mms.genericconstraintrhs WHERE SCOPE = 'DS' AND GENCONID IN ({in_list})")
+        if "GENCONID" in p.columns:
+            parts.append(p)
+    if not parts:
+        return pd.DataFrame(columns=cols)
+    rhs = pd.concat(parts, ignore_index=True)
+    rhs["EFFECTIVEDATE"] = pd.to_datetime(rhs["EFFECTIVEDATE"])
+    rhs = rhs[rhs["VERSIONNO"] == rhs.groupby(["GENCONID", "EFFECTIVEDATE"])["VERSIONNO"].transform("max")]
+    rhs["SPD_TYPE"] = rhs["SPD_TYPE"].astype(str)
+    rows = []
+    for (g, d), v in rhs.groupby(["GENCONID", "EFFECTIVEDATE"]):
+        e = v[v["SPD_TYPE"] == "E"]
+        row = {"GENCONID": g, "EFFECTIVEDATE": d, "VERSIONNO": int(v["VERSIONNO"].iloc[0]), "n_e": len(e),
+               "e_spd": "", "e_factor": np.nan}
+        if len(e) == 1:
+            u = v[(v["SPD_TYPE"] == "U") & v["OPERATION"].isna() & (v["TERMID"] > e["TERMID"].iloc[0])]
+            row["e_spd"] = str(e["SPD_ID"].iloc[0])
+            row["e_factor"] = float(e["FACTOR"].iloc[0]) * float(u["FACTOR"].prod())
+        rows.append(row)
+    return pd.DataFrame(rows, columns=cols)
+
+
+def rating_lookup(ratings):
+    """{SPD_ID: (times as int64 ns, values)} from q.get_ratings' run-length table."""
+    return {s: (d["SETTLEMENTDATE"].to_numpy("datetime64[ns]").astype(np.int64), d["RATINGVALUE"].to_numpy(float))
+            for s, d in ratings.groupby("SPD_ID")}
+
+
+def rating_at(lk, spd, times):
+    """Rating of spd at each time (NaN where unknown): the last run-length row at or before the time."""
+    if spd not in lk:
+        return np.full(len(times), np.nan)
+    t, v = lk[spd]
+    i = np.searchsorted(t, np.asarray(times).astype("datetime64[ns]").astype(np.int64), side="right") - 1
+    return np.where(i >= 0, v[np.clip(i, 0, None)], np.nan)
+
+
+def factor_rating(versions_g, lk, times):
+    """factor x rating at each 5-minute time, using the formula version in force then (NaN where that version has no
+    single E term or the rating is unknown)."""
+    v = versions_g.sort_values("EFFECTIVEDATE")
+    vi = np.searchsorted(v["EFFECTIVEDATE"].to_numpy("datetime64[ns]"), times, side="right") - 1
+    ok = vi >= 0
+    vi = np.clip(vi, 0, None)
+    single = ok & (v["n_e"].to_numpy()[vi] == 1)
+    spd = np.where(single, v["e_spd"].to_numpy()[vi], "")
+    fac = np.where(single, v["e_factor"].to_numpy(float)[vi], np.nan)
+    fr = np.full(len(times), np.nan)
+    for s in set(spd[single]):
+        m = spd == s
+        fr[m] = fac[m] * rating_at(lk, s, times[m])
+    return fr
+
+
+def rating_by_month(lk, spd, end):
+    """12 x 48 mean rating of spd per (month, half-hour) over the CLIM_YEARS before end; where a month has no data,
+    the half-hour's mean over all months. None if there is no rating at all."""
+    start = pd.Timestamp(end) - pd.DateOffset(years=CLIM_YEARS)
+    ends = pd.date_range(start + pd.Timedelta(minutes=5), pd.Timestamp(end), freq="5min").to_numpy("datetime64[ns]")
+    n = len(ends) // 6 * 6
+    v = rating_at(lk, spd, ends[:n]).reshape(-1, 6)
+    ok = ~np.isnan(v)
+    hh_mean = np.where(ok.any(axis=1), np.nansum(v, axis=1) / np.maximum(ok.sum(axis=1), 1), np.nan)
+    keep = ~np.isnan(hh_mean)
+    if not keep.any():
+        return None
+    starts = pd.DatetimeIndex(ends[:n:6]) - pd.Timedelta(minutes=5)
+    s = pd.Series(hh_mean[keep])
+    month = np.asarray(starts.month[keep])
+    hh = np.asarray(starts.hour[keep] * 2 + starts.minute[keep] // 30 + 1)
+    tab = s.groupby([month, hh]).mean()
+    by_hh = s.groupby(hh).mean()
+    out = np.full((12, 48), np.nan)
+    for (m, h), x in tab.items():
+        out[m - 1, h - 1] = x
+    fill = np.tile(by_hh.reindex(range(1, 49)).to_numpy(), (12, 1))
+    return np.where(np.isnan(out), fill, out)
+
+
+def rating_profile(raw, sense, versions_g, lk, end):
+    """Method 2 with a line rating. Returns (12 x 48 profile, None) or (None, reason it can't be used).
+
+    raw: the constraint's 5-minute history (SETTLEMENTDATE, RHS, LHS, MARGINALVALUE). versions_g: its formula versions
+    (formula_versions); the latest must have exactly one E term. lk: rating_lookup. end: history end (the rating added
+    back is the mean over the CLIM_YEARS before it).
+
+    1. factor x rating at each past interval, with the formula version in force then; half-hour means.
+    2. Residual = RHS - factor x rating for half-hours with a real limit (not "no limit", |RHS| < SWAMP_MW);
+       switched-off half-hours stay in the pool as they are. Real half-hours with no rating are left out.
+    3. P40 (P60 for ">=") of the residual, pooled as own_profile (hod_hh3, coarser pools where empty).
+    4. Add back latest factor x the rating's mean for each month and half-hour (rating_by_month). A switched-off
+       profile value is used as it is. Where there is no rating mean, the plain own_profile value is used.
+    """
+    v = versions_g.sort_values("EFFECTIVEDATE")
+    latest = v.iloc[-1]
+    if latest["n_e"] != 1:
+        return None, "latest formula has no single rating term"
+    clim = rating_by_month(lk, latest["e_spd"], end)
+    if clim is None:
+        return None, f"no rating data for {latest['e_spd']}"
+    t = raw["SETTLEMENTDATE"].to_numpy("datetime64[ns]")
+    fr = factor_rating(v, lk, t)
+    start = raw["SETTLEMENTDATE"] - pd.Timedelta(minutes=5)
+    fr_hh = pd.DataFrame({"date": start.dt.normalize(), "hh": start.dt.hour * 2 + start.dt.minute // 30 + 1, "fr": fr}
+                         ).groupby(["date", "hh"], as_index=False)["fr"].mean()
+    df_hh = for_sense(rm.prepare_half_hours(raw), sense).merge(fr_hh, on=["date", "hh"], how="left")
+    real = ~df_hh["no_limit"] & (df_hh["rhs"].abs() < SWAMP_MW)
+    if not (real & df_hh["fr"].notna()).any():
+        return None, f"no past half-hour with both a rating and a real RHS (|RHS| < {SWAMP_MW:g})"
+    resid = df_hh.assign(rhs=np.where(real, df_hh["rhs"] - df_hh["fr"], df_hh["rhs"]))
+    resid = resid[~(real & df_hh["fr"].isna())]
+    rv = hod_profile(resid, sense_stat(sense))
+    plain = own_profile(df_hh, sense)
+    prof = np.where(np.abs(rv) >= SWAMP_MW, rv, rv + latest["e_factor"] * clim)      # 12 x 48 (rv broadcasts)
+    return np.where(np.isnan(prof), plain, prof), None

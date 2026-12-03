@@ -11,6 +11,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import requests
 
@@ -475,6 +476,81 @@ def get_region_prices(start, end):
     out = pd.concat(pieces, ignore_index=True)
     out["SETTLEMENTDATE"] = pd.to_datetime(out["SETTLEMENTDATE"])
     return out.drop_duplicates(subset=["SETTLEMENTDATE", "REGIONID"]).reset_index(drop=True)
+
+
+# =============================================================================
+# EQUIPMENT RATINGS (used by the outage RHS, lib/outage_rhs.py)
+# =============================================================================
+RATING_CACHE_DIR = HERE / "cache" / "ratings"
+RATING_COLUMNS = ["SPD_ID", "SETTLEMENTDATE", "RATINGVALUE"]
+
+
+def rating_runs(df, m_end):
+    """Run-length encode 5-minute ratings to keep the cache small (a rating often holds for hours).
+
+    Keeps a row where an SPD_ID starts, its value changes, or it resumes after a gap. Adds a NaN row 5 minutes after
+    the last value before a gap, and after the last value if the data stops before m_end, so a lookup never carries
+    a value across missing data. Read a value back with "the last row at or before this time"."""
+    df = df.sort_values(["SPD_ID", "SETTLEMENTDATE"]).reset_index(drop=True)
+    if df.empty:
+        return df[RATING_COLUMNS]
+    five = pd.Timedelta(minutes=5).to_timedelta64()
+    s, t = df["SPD_ID"].to_numpy(), df["SETTLEMENTDATE"].to_numpy("datetime64[ns]")
+    v = pd.to_numeric(df["RATINGVALUE"], errors="coerce").to_numpy(float)
+    first = pd.Series(s).ne(pd.Series(s).shift()).to_numpy()
+    gap = ~first & pd.Series(t).diff().ne(pd.Timedelta(minutes=5)).to_numpy()
+    changed = pd.Series(v).ne(pd.Series(v).shift()).to_numpy()
+    keep = first | gap | changed
+    last = pd.Series(first).shift(-1, fill_value=True).to_numpy()
+    gap_idx = np.where(gap)[0] - 1                    # the last row before each gap
+    stop = last & (t < m_end.to_datetime64())
+    parts = [pd.DataFrame({"SPD_ID": s[keep], "SETTLEMENTDATE": t[keep], "RATINGVALUE": v[keep]}),
+             pd.DataFrame({"SPD_ID": s[gap_idx], "SETTLEMENTDATE": t[gap_idx] + five, "RATINGVALUE": float("nan")}),
+             pd.DataFrame({"SPD_ID": s[stop], "SETTLEMENTDATE": t[stop] + five, "RATINGVALUE": float("nan")})]
+    return pd.concat(parts, ignore_index=True).sort_values(["SPD_ID", "SETTLEMENTDATE"])[RATING_COLUMNS]
+
+
+def get_ratings(spd_ids, start, end):
+    """Equipment ratings used by dispatch (mms.network_realtimerating, MW, one value per 5-minute interval) for these
+    SPD_IDs in (start, end], run-length encoded (rating_runs): SPD_ID, SETTLEMENTDATE, RATINGVALUE.
+
+    SPD_ID is the ID of an E ("entered value") term in a constraint's RHS formula (GENERICCONSTRAINTRHS), e.g.
+    NRATSE_LDNC81 = the emergency rating of line 81. AEMO publishes some ratings only while a constraint using them
+    is in dispatch, so expect gaps. Whole past months are cached in cache/ratings/<YYYY-MM>.csv, with the IDs already
+    queried listed in <YYYY-MM>_ids.txt; a rerun only queries IDs that month hasn't seen.
+    """
+    RATING_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    spd_ids = sorted(set(spd_ids))
+    pieces = []
+    for m_start, m_end in month_edges(start, end):
+        full = is_full_past_month(m_start, m_end)
+        f, f_ids = RATING_CACHE_DIR / f"{m_start:%Y-%m}.csv", RATING_CACHE_DIR / f"{m_start:%Y-%m}_ids.txt"
+        have = pd.read_csv(f, parse_dates=["SETTLEMENTDATE"]) if (full and f.exists()) else pd.DataFrame(columns=RATING_COLUMNS)
+        seen = set(f_ids.read_text().split()) if (full and f_ids.exists()) else set()
+        todo = [s for s in spd_ids if s not in seen]
+        new = []
+        for i in range(0, len(todo), ID_CHUNK):
+            chunk = todo[i:i + ID_CHUNK]
+            in_list = ",".join("'" + s.replace("'", "''") + "'" for s in chunk)
+            df = run_query(f"SELECT SPD_ID, SETTLEMENTDATE, RATINGVALUE FROM mms.network_realtimerating "
+                           f"WHERE {sql_period(m_start, m_end)} AND SPD_ID IN ({in_list})")
+            if "SPD_ID" not in df.columns:
+                if len(df.columns):
+                    raise RuntimeError(f"rating query {m_start:%Y-%m} returned unexpected columns: {list(df.columns)}")
+                df = pd.DataFrame(columns=RATING_COLUMNS)
+            df["SETTLEMENTDATE"] = pd.to_datetime(df["SETTLEMENTDATE"])
+            new.append(rating_runs(df, m_end))
+        if todo:
+            print(f"  ratings {m_start:%Y-%m}: {len(todo)} IDs downloaded")
+        month = pd.concat([have] + new, ignore_index=True)
+        if full and todo:
+            month.to_csv(f, index=False)
+            f_ids.write_text("\n".join(sorted(seen | set(todo))) + "\n")
+        pieces.append(month[month["SPD_ID"].isin(spd_ids)])
+    out = pd.concat(pieces, ignore_index=True) if pieces else pd.DataFrame(columns=RATING_COLUMNS)
+    out["SETTLEMENTDATE"] = pd.to_datetime(out["SETTLEMENTDATE"])
+    out["RATINGVALUE"] = pd.to_numeric(out["RATINGVALUE"], errors="coerce")
+    return out.sort_values(["SPD_ID", "SETTLEMENTDATE"]).drop_duplicates(["SPD_ID", "SETTLEMENTDATE"], keep="last")
 
 
 # =============================================================================

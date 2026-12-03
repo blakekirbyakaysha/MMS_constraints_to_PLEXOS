@@ -6,8 +6,9 @@ Run:  python step5b_build_outage.py                    (builds the ticked rows o
 Each constraint becomes one PLEXOS constraint named <GENCONID>_MMSOUT, so names never clash with the system-normal
 build (_MMS). An equality ("=") constraint becomes two, <GENCONID>_MMSOUT_LE and _GE (see constraint_parts), because
 an RHS can't switch an equality off outside its windows. Its LHS is built exactly as in step3 (build_lhs). Its RHS comes from a dated data file: one value per
-half-hour of the horizon, the step5a profile inside the constraint's outage windows (rounded outward to whole
-half-hours) and "no limit" outside them. Every row carries the OUTAGE_SCENARIO scenario and OUTAGE_CATEGORY category,
+half-hour of the horizon: the step5a profile value for that month and half-hour inside the constraint's outage
+windows (rounded outward to whole half-hours) and "no limit" outside them. Only "2 own_history + rating" profiles
+differ between months. Every row carries the OUTAGE_SCENARIO scenario and OUTAGE_CATEGORY category,
 so the whole lot can be switched on or off in PLEXOS.
 
 A constraint already ticked in the system-normal shortlist is skipped (it is always on in that build) and listed in
@@ -58,12 +59,22 @@ def plexos_name(genconid):
 # INPUTS
 # =============================================================================
 def read_inputs():
-    """step5a's outputs: horizon (one row), windows per constraint, 48-value profiles, shortlist."""
+    """step5a's outputs: horizon (one row), windows per constraint, 12 x 48 (month x half-hour) profiles, shortlist.
+
+    A profile file from before line ratings has no month column: its 48 values are used in every month. Months
+    step5a didn't write (outside its horizon) are NaN, and rhs_rows refuses to use them."""
     horizon = pd.read_csv(SETS_DIR / "horizon.csv", parse_dates=["nos_read", "horizon_start", "horizon_end",
                                                                  "history_start", "history_end"]).iloc[0]
     wc = pd.read_csv(SETS_DIR / "outage_window_constraints.csv", parse_dates=["SET_START", "SET_END"])
     prof = pd.read_csv(SETS_DIR / "outage_rhs_profiles.csv")
-    profiles = {g: d.sort_values("hh")["value"].to_numpy() for g, d in prof.groupby("GENCONID")}
+    profiles = {}
+    for g, d in prof.groupby("GENCONID"):
+        p = np.full((12, 48), np.nan)
+        if "month" in d.columns:
+            p[d["month"].to_numpy() - 1, d["hh"].to_numpy() - 1] = d["value"].to_numpy()
+        else:
+            p[:, d["hh"].to_numpy() - 1] = d["value"].to_numpy()
+        profiles[g] = p
     shortlist = pd.read_csv(SHORTLIST_FILE, dtype={"include": str}).fillna({"include": ""})
     return horizon, wc, profiles, shortlist
 
@@ -97,7 +108,10 @@ def rhs_rows(name, profile, on, stamps, no_limit):
     horizon never falls back to the property value 0), every half-hour of the horizon, and a closing "no limit" row
     at the horizon end so the last value never carries on past it."""
     hh = (stamps.hour * 2 + stamps.minute // 30).to_numpy()          # 0..47
-    value = np.where(on, profile[hh], no_limit)
+    from_profile = profile[stamps.month.to_numpy() - 1, hh]          # profile is 12 x 48 (month x half-hour)
+    if np.isnan(from_profile[on]).any():
+        raise ValueError(f"{name}: the RHS profile has no value for some months of its windows (re-run step5a)")
+    value = np.where(on, from_profile, no_limit)
     df = pd.DataFrame({"Name": name, "Year": stamps.year, "Month": stamps.month, "Day": stamps.day,
                        "Period": hh + 1, "Value": np.round(value, 4)})
     end = stamps[-1] + pd.Timedelta(minutes=30)
@@ -109,7 +123,7 @@ def rhs_rows(name, profile, on, stamps, no_limit):
 
 
 def constraint_parts(genconid, sense, profile):
-    """[(PLEXOS name, sense, 48-value profile)] for one constraint.
+    """[(PLEXOS name, sense, 12 x 48 profile)] for one constraint.
 
     An equality can't be switched off by its RHS (a "no limit" value would force LHS = 1e5), so it is built as two
     inequalities with the same LHS: <name>_LE ("<=") and <name>_GE (">="). Inside its windows they hold the LHS at the

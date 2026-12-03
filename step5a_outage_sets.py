@@ -13,12 +13,20 @@ Writes:
     outage_windows.csv              one row per outage x constraint set in the horizon (set start / end, status,
                                     substations, equipment, reason, first submitted)
     outage_window_constraints.csv   which constraints each window switches on (step5b builds the RHS from this)
-    outage_rhs_profiles.csv         48 half-hour RHS values per constraint (the same on every day of a window)
+    outage_rhs_profiles.csv         RHS per constraint x month x half-hour (GENCONID, month, hh, value), for the
+                                    horizon's months. The same on every day of a month; it differs between months
+                                    only for "2 own_history + rating" constraints (line ratings, below)
     outage_dates_unconfirmed.csv    outages whose dates are placeholders (year 2099): listed, not built
     outage_excluded.csv             constraints in the sets that step1's exclusions drop, with the reason
     horizon.csv                     NOS read time, horizon and history window (read by step5b)
     run_info.txt                    the same, plus counts
 A dated copy of the previous shortlist is saved in shortlist_history\\ before it is overwritten.
+
+Line ratings (docs/outage_rhs.md, "Line ratings"): a method-2 constraint whose latest RHS formula has exactly one
+rating term (most thermal constraints) gets its profile from orhs.rating_profile: the P40 of RHS minus factor x
+rating, plus factor x the rating's 2-year mean for each month and half-hour. Its rhs_method says
+"2 own_history + rating" and rhs_rating names the rating and factor (e.g. "NRATSE_WLON947 x 3.868"). Ratings come
+from mms.network_realtimerating, cached in cache\\ratings\\.
 
 Default ticking (Blake, 2026-12-03): constraints that bound in the last HISTORY_MONTHS, plus those with a constant
 RHS (method 1), as long as their RHS profile can bind (|RHS| < 5,000 in at least one half-hour; can_bind column).
@@ -50,7 +58,7 @@ HISTORY_DIR = HERE / "shortlist_history"
 MAPPING_FILE = HERE / "DUID PLEXOS mapping with BESS.xlsx"
 OUT_DIR = HERE / "outputs" / "outage_sets"
 SHORTLIST_COLUMNS = [
-    "include", "default_include", "GENCONID", "CONSTRAINTTYPE", "rhs_method", "rhs_weak", "rhs_note", "rhs_min", "rhs_max", "can_bind",
+    "include", "default_include", "GENCONID", "CONSTRAINTTYPE", "rhs_method", "rhs_weak", "rhs_note", "rhs_rating", "rhs_min", "rhs_max", "can_bind",
     "ticked_system_normal", "n_outages", "statuses", "first_start", "last_end", "window_hours", "long_outage", "sets",
     "rhs_formula", "spd_types", "episodes_24m", "invoked_hours_24m", "binding_hours_24m", "last_in_dispatch",
     "n_donors", "best_donor", "CONSTRAINTVALUE", "n_terms_cp", "n_terms_ic", "n_terms_region", "mapped_share", "DESCRIPTION"]
@@ -304,23 +312,48 @@ def main():
     g_idx = gencon.set_index("GENCONID")
     formulas = orhs.rhs_formulas(gencon[gencon["GENCONID"].isin(ok)]).set_index("GENCONID")
 
-    # 4. RHS method per constraint (first that applies)
+    # 3b. Line ratings, for method 2 on constraints whose latest RHS formula has a single rating ("E") term and that
+    #     aren't equalities (not tested). See orhs.rating_profile and docs/outage_rhs.md, "Line ratings".
+    rating_ids = [g for g in ok if formulas.loc[g, "formula"] == "dynamic" and "E" in formulas.loc[g, "spd_types"]
+                  and g_idx.loc[g, "CONSTRAINTTYPE"] != "="]
+    versions = orhs.formula_versions(rating_ids)
+    # up to each constraint's latest GENCONDATA version (the one rhs_formulas reads), so "latest" means the same here
+    versions = versions[versions["EFFECTIVEDATE"] <= versions["GENCONID"].map(pd.to_datetime(g_idx["EFFECTIVEDATE"]))]
+    versions_by = dict(tuple(versions.groupby("GENCONID")))
+    spds = set(versions.loc[versions["n_e"] == 1, "e_spd"])
+    rating_start = min(hist_start, hist_end - pd.DateOffset(years=orhs.CLIM_YEARS))
+    print(f"Line ratings: {len(rating_ids)} constraints have a rating term; downloading {len(spds)} ratings "
+          f"{rating_start:%Y-%m-%d} to {hist_end:%Y-%m-%d}")
+    lk = orhs.rating_lookup(q.get_ratings(spds, rating_start, hist_end))
+
+    # 4. RHS method per constraint (first that applies). Profiles are 12 x 48 (month x half-hour).
     rows, profiles = {}, {}
     need_donors = []
     for g in ok:
         sense = g_idx.loc[g, "CONSTRAINTTYPE"]
         df_hh, stats = history_stats(g, hist_start, hist_end)
         r = {"GENCONID": g, "CONSTRAINTTYPE": sense, "rhs_formula": formulas.loc[g, "formula"],
-             "spd_types": formulas.loc[g, "spd_types"], "rhs_note": "", **stats}
+             "spd_types": formulas.loc[g, "spd_types"], "rhs_note": "", "rhs_rating": "", **stats}
         if r["rhs_formula"] in ("fixed", "constant"):
             value, note = constant_check(g, formulas.loc[g, "formula_value"], formulas.loc[g, "formula_date"], hist_start, hist_end)
             r["rhs_note"] = note
             if value is not None:
                 r["rhs_method"] = 1
-                profiles[g] = np.full(48, value)
+                profiles[g] = orhs.by_month(np.full(48, value))
         if "rhs_method" not in r and stats["episodes_24m"] >= orhs.MIN_EPISODES:
             r["rhs_method"] = 2
-            profiles[g] = orhs.own_profile(df_hh, sense)
+            prof, why_not = None, None
+            if g in versions_by:
+                prof, why_not = orhs.rating_profile(q.get_rhs(g, hist_start, hist_end), sense, versions_by[g], lk, hist_end)
+            if prof is not None:
+                latest = versions_by[g].sort_values("EFFECTIVEDATE").iloc[-1]
+                r["rhs_rating"] = f"{latest['e_spd']} x {latest['e_factor']:.4g}"
+                profiles[g] = prof
+            else:
+                # a formula with several rating terms is expected to fall back: note only the surprising cases
+                if why_not and not why_not.startswith("latest formula has no single"):
+                    r["rhs_note"] = (r["rhs_note"] + f" rating not used: {why_not}").strip()
+                profiles[g] = orhs.by_month(orhs.own_profile(df_hh, sense))
         if "rhs_method" not in r:
             need_donors.append(g)
         rows[g] = r
@@ -335,13 +368,13 @@ def main():
             r["rhs_method"] = 3
             r["best_donor"] = dl[0][0]
             dh = [(rm.prepare_half_hours(q.get_rhs(d, hist_start, hist_end)), scale) for d, _, scale, _ in dl]
-            profiles[g] = orhs.donor_median(dh, sense)
+            profiles[g] = orhs.by_month(orhs.donor_median(dh, sense))
         elif orhs.cv_usable(g_idx.loc[g, "CONSTRAINTVALUE"]):
             r["rhs_method"] = 4
-            profiles[g] = np.full(48, float(g_idx.loc[g, "CONSTRAINTVALUE"]))
+            profiles[g] = orhs.by_month(np.full(48, float(g_idx.loc[g, "CONSTRAINTVALUE"])))
         else:
             r["rhs_method"] = 5
-            profiles[g] = np.full(48, orhs.no_limit_value(sense))
+            profiles[g] = orhs.by_month(np.full(48, orhs.no_limit_value(sense)))
 
     # 5. Window measures per constraint
     wm = members[members["GENCONID"].isin(ok)].merge(windows, left_on="W", right_index=True)
@@ -356,11 +389,14 @@ def main():
     # 6. Shortlist
     sl = pd.DataFrame(rows.values()).set_index("GENCONID").join(per)
     sl = sl.join(g_idx[["CONSTRAINTVALUE", "DESCRIPTION"]])
-    prof = pd.DataFrame(profiles).T
+    # profile values in the horizon's months only (a rating profile varies by month)
+    h_months = sorted(set(pd.date_range(h_start, h_end - pd.Timedelta(minutes=1), freq="D").month))
+    prof = pd.DataFrame({g: p[[m - 1 for m in h_months]].ravel() for g, p in profiles.items()}).T
     sl["rhs_min"] = prof.min(axis=1).round(3)
     sl["rhs_max"] = prof.max(axis=1).round(3)
     sl["rhs_weak"] = sl["rhs_method"].isin(orhs.WEAK_METHODS).map({True: "y", False: ""})
     sl["rhs_method"] = sl["rhs_method"].map(lambda m: f"{m} {orhs.METHOD_NAMES[m]}")
+    sl.loc[sl["rhs_rating"].fillna("") != "", "rhs_method"] = "2 own_history + rating"
     counts = terms.pivot_table(index="GENCONID", columns="TERM_TYPE", values="TERM_ID", aggfunc="count").reindex(
         columns=["CP", "IC", "REGION"]).fillna(0).astype(int)
     sl = sl.join(counts.rename(columns={"CP": "n_terms_cp", "IC": "n_terms_ic", "REGION": "n_terms_region"}))
@@ -394,7 +430,8 @@ def main():
     windows.assign(n_constraints=windows.index.map(n_cons).fillna(0).astype(int)).to_csv(OUT_DIR / "outage_windows.csv", index=False)
     wm[["OUTAGEID", "GENCONSETID", "SET_START", "SET_END", "STATUS", "GENCONID"]].sort_values(
         ["GENCONID", "SET_START"]).to_csv(OUT_DIR / "outage_window_constraints.csv", index=False)
-    long_prof = pd.DataFrame([{"GENCONID": g, "hh": h + 1, "value": round(float(v[h]), 4)} for g, v in profiles.items() for h in range(48)])
+    long_prof = pd.DataFrame([{"GENCONID": g, "month": m, "hh": h + 1, "value": round(float(v[m - 1, h]), 4)}
+                              for g, v in profiles.items() for m in h_months for h in range(48)])
     long_prof.to_csv(OUT_DIR / "outage_rhs_profiles.csv", index=False)
     unconfirmed.to_csv(OUT_DIR / "outage_dates_unconfirmed.csv", index=False)
     excluded.to_csv(OUT_DIR / "outage_excluded.csv", index=False)

@@ -1,6 +1,6 @@
 # Planned-outage constraints: how to set the RHS
 
-Status (2026-12-03): **the RHS method is chosen** (by Blake, after the tests below and an independent code review). Nothing is built yet; the build is the next stage. The work is analysis only. Background on the outage constraints themselves (what they are, the 2-month horizon, which statuses count) is in [outage_constraints.md](outage_constraints.md).
+Status (2026-12-03): **the RHS method is chosen** (by Blake, after the tests below and an independent code review) and built in `step5a_outage_sets.py` / `lib/outage_rhs.py`. Later the same day Blake adopted a refinement of method 2 that uses line ratings (see "Line ratings" below). Background on the outage constraints themselves (what they are, the 2-month horizon, which statuses count) is in [outage_constraints.md](outage_constraints.md).
 
 ## The rule
 
@@ -21,6 +21,7 @@ For each constraint in an outage set due within the 2-month horizon, take the fi
   - Build one value per half-hour of the day (48 values, the same in every month). Each value is the P40 of that half-hour's RHS values plus those of the half-hour either side ("hod_hh3").
   - Switched-off values (\|RHS\| ≥ 5,000 MW) stay in the pool.
   - Don't key the profile by outage set, formula version or season.
+  - **With a line rating** (`rhs_method` = "2 own_history + rating"; 186 of the 580 method-2 constraints in the step5a run of 2026-12-03): if the latest RHS formula has exactly one rating term, take the P40 of RHS − factor × rating instead, and add back factor × the rating's mean for that month and half-hour over the last 2 years. The profile then differs by month. Not used for "=" constraints. Details and evidence in "Line ratings" below.
 - **"=" constraints** (none in the Dec 2026 forward book): an equality has no tight side, so the RHS is the median (P50). Decided by Blake on 2026-12-03, but not tested: the tests left equality constraints out of scoring. Because no RHS value switches an equality off, step5b builds it as an LE + GE pair with the same LHS (no limit in both outside its windows, and in any half-hour where the profile is switched off). Equalities are not ticked by default; tick them case by case.
 - **">=" constraints** (31 in the forward book, mostly battery charging limits): the tight side is a *high* RHS. So use P60 instead of P40, and "no limit" is −100,000 instead of +100,000.
 - **Family donors (method 3).**
@@ -189,6 +190,81 @@ Reading:
 - **Donor methods lie on one trade-off curve;** none beats another on both scores. The median was chosen because it has less flow cut than the best donor where CONSTRAINTVALUE also exists (B: 6.8% against 8.3%), and it rarely says "off" when the constraint really bound (3% against 12% in A).
 - **Donors are better on constraints with a multi-term LHS.** For single-term targets, every constraint on the same element looks identical. Best donor flow cut: 4.4% on single-term targets against 1.7% from own history; 5.7% against 4.0% on multi-term ones.
 - **CONSTRAINTVALUE is poor but better than nothing.** 25% of the usable values lie outside the constraint's observed RHS range.
+
+## Line ratings
+
+Added 2026-12-03 after a colleague suggested using AEMO's line ratings. Script: `analysis/outage_rating_test.py`; outputs in `outputs\outage_rating_test\`. Build: `rating_profile` in `lib/outage_rhs.py`, called by step5a.
+
+### What it does
+
+A rating is not the RHS. A thermal constraint's RHS formula is roughly
+
+  RHS = Scale × (rating − flows on the monitored and nearby lines − operating margin) + output of the generators on the LHS
+
+so the RHS is the rating minus everything that isn't on the LHS. Those flows are often most of the line's loading, so the bare rating would be far too loose. What the rating does give is the part of the RHS that changes with season, time of day and temperature, which an outage constraint's few past episodes can't show. So, for each constraint whose latest formula has exactly one rating term:
+
+1. **Rating in each past interval.** `mms.network_realtimerating` holds the rating dispatch actually used every 5 minutes, keyed by the formula term's SPD_ID (e.g. `NRATSE_LDNC81`, the emergency rating of line 81).
+2. **Factor.** The rating's FACTOR in the formula times the FACTOR of each plain U ("Scale") term after it. The formula is evaluated as a stack, and a U term with no OPERATION multiplies everything above it (in the example above, Scale = 3.868).
+3. **Residual.** RHS − factor × rating, for half-hours with a real limit. Switched-off half-hours stay in the pool unchanged, as in plain method 2.
+4. **Profile.** P40 of the residual per half-hour, pooled as in plain method 2 (hod_hh3; P60 for ">=").
+5. **Add the rating back.** Add factor × the rating's mean for that month and half-hour over the last 2 years. If the rating has no data in a month, use its mean for that half-hour across all months. A switched-off profile value is used unchanged. Wherever there is no rating mean at all, use the plain method-2 value.
+
+The result is 48 half-hour values per month instead of one set for the whole year. In the shortlist, `rhs_method` says "2 own_history + rating" and `rhs_rating` names the rating and factor (e.g. `NRATSE_WLON947 x 3.868`).
+
+**Not used for:** formulas with several rating terms (parallel lines, or the lowest of several ratings); "=" constraints (not tested); and constraints with no past half-hour that has both a rating and a real RHS. These keep plain method 2. Step5a writes a note when a single-rating constraint falls back.
+
+Don't use AEMO's static rating tables (`network_staticrating`) instead. Their seasonal values didn't match what dispatch used: line 81's emergency rating is 1,588-1,845 MW in the static table, but dispatch used 1,480-1,538 MW on 1 Nov 2026.
+
+### Evidence 1: the rating drives the RHS as the formula says
+
+Checked on 203 constraints with a single rating term whose rating changed while they were in dispatch (`check` stage).
+
+| Measure | Result |
+|---|---|
+| Change in RHS ÷ change in factor × rating, between consecutive 5-minute intervals where the rating steps | median **1.00**; within 0.9-1.1 for 69% of constraints, 82% of those with 100+ steps |
+| Timing | Same interval. One interval earlier or later shows no relationship |
+| Spread of episode-mean RHS after taking factor × rating out | lower for 76% of constraints, by a median of 17% |
+| Swing in factor × rating (forward book, median) | 51 MW between calendar months, 30 MW across the hours of the day |
+
+Without the Scale factor the median slope was 1.67; that is how the factor rule was found. The constraints outside 0.9-1.1 mostly have rating steps of 2-5 MW, about the size of ordinary 5-minute RHS movement.
+
+### Evidence 2: hold-one-episode-out
+
+The same test as "How the tests work" above (`holdout` stage): the same held-out episodes, prior training only, hod_hh3, scored on identical half-hours. The new scorer reproduces `raw_scores` to within 1e-11. 128 test-set constraints with a single rating term; 649 held-out episodes. The rating added back is the mean over the 2 years before the held-out episode, as a build would have it. It existed for 96% of held-out hours; the rest used the plain value.
+
+| P40 | Flow cut | Loose binding | Binding ratio |
+|---|---|---|---|
+| Plain method 2 | 4.5% | 52.5% | 0.70 |
+| **With the rating, 2-year mean (adopted)** | 3.9% | 54.5% | 0.60 |
+| With the actual rating (the most the rating could add) | 3.8% | 53.1% | 0.60 |
+
+With the rating, each percentile is slightly looser, so compare at equal flow cut. Loose binding, interpolating plain method 2 to the rating method's flow cut:
+
+| Group | Points less loose binding than plain method 2 |
+|---|---|
+| All (P25 / P40 / P50) | 3.5 / 2.9 / 2.7 |
+| Held-out season not in the training episodes | 3.5 (P40) |
+| Held-out season in the training episodes | 2.0 (P40) |
+| Dynamic ratings (31 constraints) / static (97) | 4.7 / 2.5 (P40) |
+| Actual rating instead of the 2-year mean | 4.8 (P40) |
+
+- **Per constraint**, P40 with the rating beats plain P40 on both flow cut and loose binding for 59% of constraints, and loses on both for 5%.
+- **The flow-cut gain is concentrated:** 10 constraints give 72% of it.
+- **P40 stays.** With the rating it binds 0.60 times as often as the constraint really bound, about what a perfect RHS scores (0.62).
+- **Why this helps when same-season training didn't** ("Outage set, formula version and season don't help" above): picking same-season episodes throws data away, whereas the rating corrects every episode for the season and keeps them all.
+- These 128 constraints score worse than the 590 in the main test (4.5% flow cut at plain P40, against 2.5%): thermal constraints with a rating term are among the harder ones.
+
+### Caveats
+
+- **The rating added back is a 2-year average.** Dispatch uses the rating of the day, which moves with weather for dynamic ratings. The actual rating would add about 2 more points.
+- **Some ratings are published only intermittently.** AEMO seems to publish some only while a constraint using them is in dispatch: 72% of the ratings tested had values for at least 95% of the 24 months. The mean is over the times a rating was published.
+- **Formulas with other stack operations** (MIN, STEP, if/then/else, shared functions) were included in the test with the same factor rule. For these the factor may be approximate.
+- **RHS values above 5,000 MW.** A large Scale factor can push a real limit above the 5,000 MW switched-off threshold. 14 forward-book constraints (NSW line 81 / 82 outages, factor about 3.96) have an RHS that is always above 5,000, so they are treated as switched off and fall back to plain method 2. None of them bound in the last 24 months, and they aren't ticked.
+- **">=" constraints:** none of the 128 tested constraints and none of the 186 in the 2026-12-03 forward book is a ">=" constraint, so this is untested for ">=". If one appears, the build mirrors to P60 as plain method 2 does.
+
+### Re-running the analysis
+
+`python -u analysis/outage_rating_test.py ratings check holdout` from the repo root. `ratings` downloads 48 months of ratings (about 10 minutes, about 700 MB in `cache\outage_rating\`). `check` and `holdout` take a few minutes each. The holdout reads the RHS test's `population.csv` and its 5-minute cache in `cache\outage_rhs\rhs\`.
 
 ## Caveats
 

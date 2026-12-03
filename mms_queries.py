@@ -8,6 +8,7 @@ import os
 import re
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pandas as pd
@@ -272,7 +273,10 @@ def get_rhs_with_lhs(genconid, start, end):
 
     cached = None
     fetch_from = start
-    if cache_file.exists() and name in cov.index and cov.loc[name, "COVERED_FROM"] <= start:
+    # usable only if it starts early enough AND reaches the window (otherwise there would be a gap between
+    # COVERED_TO and start that the coverage record would wrongly claim)
+    if (cache_file.exists() and name in cov.index and cov.loc[name, "COVERED_FROM"] <= start
+            and cov.loc[name, "COVERED_TO"] >= start):
         cached = pd.read_csv(cache_file, parse_dates=["SETTLEMENTDATE"])
         if "LHS" in cached.columns:
             fetch_from = max(cov.loc[name, "COVERED_TO"], start)   # only the part not yet downloaded
@@ -282,10 +286,12 @@ def get_rhs_with_lhs(genconid, start, end):
     if cached is None or fetch_from < end:
         new = download_constraint_data(genconid, fetch_from, end)
         df = new if cached is None else pd.concat([cached, new], ignore_index=True)
-        df = df.drop_duplicates(subset="SETTLEMENTDATE").sort_values("SETTLEMENTDATE")
-        df = df[df["SETTLEMENTDATE"] > start].reset_index(drop=True)   # drop history older than the window
+        df = df.drop_duplicates(subset="SETTLEMENTDATE").sort_values("SETTLEMENTDATE").reset_index(drop=True)
+        # Older history is kept (the outage build reads 24 months, the system-normal build 12), so the file
+        # covers from the earlier of the old coverage start and this window's start.
+        covered_from = start if cached is None else min(cov.loc[name, "COVERED_FROM"], start)
         df.to_csv(cache_file, index=False)
-        cov.loc[name, ["COVERED_FROM", "COVERED_TO"]] = [start, end]
+        cov.loc[name, ["COVERED_FROM", "COVERED_TO"]] = [covered_from, end]
         cov.reset_index().to_csv(COVERAGE_FILE, index=False)
         cached = df
         print(f"  downloaded {fetch_from:%Y-%m-%d} to {end:%Y-%m-%d}: {len(new)} rows")
@@ -295,6 +301,77 @@ def get_rhs_with_lhs(genconid, start, end):
 def get_rhs(genconid, start, end):
     """Same cached data as get_rhs_with_lhs (the LHS column is simply ignored by callers that don't need it)."""
     return get_rhs_with_lhs(genconid, start, end)
+
+
+BULK_THREADS = 3                     # parallel NEOpoint queries in cache_rhs_many
+
+
+def _fetch_bulk(m_start, m_end, ids):
+    """5-minute rows for several constraints in (m_start, m_end] (one query)."""
+    in_list = ",".join("'" + g.replace("'", "''") + "'" for g in ids)
+    df = run_query(f"""
+        SELECT CONSTRAINTID, SETTLEMENTDATE, RHS, LHS, MARGINALVALUE FROM mms.dispatchconstraint
+        WHERE INTERVENTION = 0 AND {sql_period(m_start, m_end)} AND CONSTRAINTID IN ({in_list})""")
+    if "CONSTRAINTID" not in df.columns:      # an empty result still has its header, so this is an error message
+        raise RuntimeError(f"bulk RHS query {m_start:%Y-%m} returned unexpected columns: {list(df.columns)}")
+    return df
+
+
+def cache_rhs_many(ids, start, end, label=""):
+    """Make sure cache/constraint_data/ covers (start, end] for every constraint in ids, downloading in bulk.
+
+    Same files and _coverage.csv as get_rhs_with_lhs, so get_rhs(genconid, start, end) afterwards reads from the cache.
+    Constraints are grouped by the date their missing period starts; each group is fetched one month at a time,
+    ID_CHUNK constraints per query, and the cache and coverage are updated after every month, so a stopped run
+    resumes where it left off. Meant for the outage build, where hundreds of constraints are rarely in dispatch
+    and one query per constraint per month would take hours.
+    """
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    cov = read_coverage()
+    need = {}                                     # fetch_from -> [(genconid, fresh)]
+    for g in sorted(set(ids)):
+        name = safe_name(g)
+        covered = (CACHE_DIR / f"{name}.csv").exists() and name in cov.index and cov.loc[name, "COVERED_FROM"] <= start
+        if covered and cov.loc[name, "COVERED_TO"] >= end:
+            continue
+        if covered and cov.loc[name, "COVERED_TO"] >= start:
+            need.setdefault(cov.loc[name, "COVERED_TO"], []).append((g, False))
+        else:
+            need.setdefault(start, []).append((g, True))
+    n_ids = sum(len(v) for v in need.values())
+    if not n_ids:
+        return
+    print(f"  RHS history {label}: downloading for {n_ids} constraints ({len(set(ids)) - n_ids} already cached)")
+    t0 = time.time()
+    for fetch_from, group in sorted(need.items()):
+        fresh = {g for g, f in group if f}
+        gids = [g for g, _ in group]
+        chunks = [gids[i:i + ID_CHUNK] for i in range(0, len(gids), ID_CHUNK)]
+        months = month_edges(fetch_from, end)
+        for k, (m_start, m_end) in enumerate(months, 1):
+            with ThreadPoolExecutor(BULK_THREADS) as ex:
+                parts = list(ex.map(lambda c: _fetch_bulk(m_start, m_end, c), chunks))
+            got = pd.concat(parts, ignore_index=True)
+            got["SETTLEMENTDATE"] = pd.to_datetime(got["SETTLEMENTDATE"])
+            by_id = dict(tuple(got.groupby("CONSTRAINTID")))
+            for g in gids:
+                name = safe_name(g)
+                f = CACHE_DIR / f"{name}.csv"
+                new = by_id.get(g, pd.DataFrame(columns=["CONSTRAINTID"] + COLUMNS))[COLUMNS]
+                if g in fresh:                     # first month of a fresh download replaces any old file
+                    new.drop_duplicates(subset="SETTLEMENTDATE").sort_values("SETTLEMENTDATE").to_csv(f, index=False)
+                    covered_from = start
+                    fresh.discard(g)
+                else:
+                    if len(new):
+                        old = pd.read_csv(f, parse_dates=["SETTLEMENTDATE"])
+                        df = pd.concat([old, new], ignore_index=True)
+                        df.drop_duplicates(subset="SETTLEMENTDATE").sort_values("SETTLEMENTDATE").to_csv(f, index=False)
+                    covered_from = cov.loc[name, "COVERED_FROM"]
+                cov.loc[name, ["COVERED_FROM", "COVERED_TO"]] = [covered_from, m_end]
+            cov.reset_index().to_csv(COVERAGE_FILE, index=False)
+            print(f"    {m_start:%Y-%m-%d} to {m_end:%Y-%m-%d}: {len(got)} rows for {len(gids)} constraints "
+                  f"({k}/{len(months)}, {(time.time() - t0) / 60:.1f} min)")
 
 
 # =============================================================================

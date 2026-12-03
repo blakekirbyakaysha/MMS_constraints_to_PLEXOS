@@ -155,12 +155,14 @@ def issue(genconid, kind, term_id="", factor="", detail=""):
 # =============================================================================
 # LEFT-HAND SIDE of one constraint
 # =============================================================================
-def build_lhs(genconid, terms, cp_to_duids, mapped, proxies, info):
+def build_lhs(genconid, terms, cp_to_duids, mapped, proxies, info, name=None):
     """PLEXOS membership + property rows for the terms of one constraint.
 
+    name is the PLEXOS constraint name (default plexos_name(genconid); step5b passes its own suffix).
     Returns memberships, properties, issues, the set of term numbers that were built, and the number of
     proxy terms (new projects that borrowed a proxy DUID's factor, see README.md).
     """
+    name = name or plexos_name(genconid)
     memberships, properties, issues = [], [], []
     built = set()
     proxy_objects = set()
@@ -178,7 +180,7 @@ def build_lhs(genconid, terms, cp_to_duids, mapped, proxies, info):
             line_name = IC_NAME_MAP.get(term.TERM_ID, term.TERM_ID)
             if line_name not in PLEXOS_LINE_CATEGORY:
                 issues.append(issue(genconid, "IC not in PLEXOS_LINE_CATEGORY (check PLEXOS Line name)", term.TERM_ID, factor))
-            m, p = wpf.line_rows(plexos_name(genconid), line_name, factor, PLEXOS_LINE_CATEGORY.get(line_name, "IC"))
+            m, p = wpf.line_rows(name, line_name, factor, PLEXOS_LINE_CATEGORY.get(line_name, "IC"))
             memberships += m
             properties += p
             built.add(t)
@@ -195,7 +197,7 @@ def build_lhs(genconid, terms, cp_to_duids, mapped, proxies, info):
 
         for duid in duids:
             if duid == wpf.SNOWY_PUMP_DUID:
-                m, p = wpf.snowy_pump_rows(plexos_name(genconid), factor)
+                m, p = wpf.snowy_pump_rows(name, factor)
                 memberships += m
                 properties += p
                 built.add(t)
@@ -236,21 +238,21 @@ def build_lhs(genconid, terms, cp_to_duids, mapped, proxies, info):
         f, problem = wpf.pick_factor(entry["factors"])
         if problem:
             issues.append(issue(genconid, "several factors on one PLEXOS object", plexos_object, f, problem))
-        m, p = wpf.generator_rows(plexos_name(genconid), plexos_object, entry["category"], f)
+        m, p = wpf.generator_rows(name, plexos_object, entry["category"], f)
         memberships += m
         properties += p
     for plexos_object, entry in pumps.items():
         f, problem = wpf.pick_factor(entry["factors"])
         if problem:
             issues.append(issue(genconid, "several factors on one PLEXOS object", plexos_object, f, problem))
-        m, p = wpf.pump_load_rows(plexos_name(genconid), plexos_object, entry["category"], f)
+        m, p = wpf.pump_load_rows(name, plexos_object, entry["category"], f)
         memberships += m
         properties += p
     for plexos_object, entry in batteries.items():
         g, problem = wpf.battery_generation_coefficient(entry["gen"], entry["load"])
         if problem:
             issues.append(issue(genconid, "battery G/L factors inconsistent", plexos_object, g, problem))
-        m, p = wpf.battery_rows(plexos_name(genconid), plexos_object, entry["category"], g)
+        m, p = wpf.battery_rows(name, plexos_object, entry["category"], g)
         memberships += m
         properties += p
     # Tag the proxy rows with a different memo so they can be found in PLEXOS

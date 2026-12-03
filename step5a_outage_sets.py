@@ -22,8 +22,9 @@ A dated copy of the previous shortlist is saved in shortlist_history\\ before it
 
 Default ticking (Blake, 2026-12-03): constraints that bound in the last HISTORY_MONTHS, plus those with a constant
 RHS (method 1), as long as their RHS profile can bind (|RHS| < 5,000 in at least one half-hour; can_bind column).
-A constraint already ticked in the system-normal shortlist is never ticked here: it is always on in the system-normal build. Nor is an equality ("=") constraint: step5b can't switch
-one off outside its windows, so it doesn't build them.
+A constraint already ticked in the system-normal shortlist is never ticked here: it is always on in the system-normal
+build. Equality ("=") constraints are not ticked by default either: step5b builds each as an LE + GE pair (an RHS
+can't switch an equality off), with the median as RHS. Tick them case by case.
 """
 import shutil
 from pathlib import Path
@@ -371,7 +372,10 @@ def main():
     # A profile that is switched off (|RHS| >= SWAMP_MW) in every half-hour can never bind: not ticked by default.
     can_bind = prof.abs().min(axis=1).reindex(sl.index) < orhs.SWAMP_MW
     sl["can_bind"] = can_bind.map({True: "y", False: ""})
-    # equality constraints are never ticked: step5b can't switch them off outside their windows
+    eq = sl["CONSTRAINTTYPE"] == "="
+    sl.loc[eq, "rhs_note"] = ("equality: built as an LE + GE pair, RHS = median; check before ticking. "
+                              + sl.loc[eq, "rhs_note"].fillna("")).str.strip()
+    # equality constraints are not ticked by default: tick them case by case
     tick = (((sl["binding_hours_24m"] > 0) | sl["rhs_method"].str.startswith("1")) & can_bind
             & ~sl["ticked_system_normal"] & (sl["CONSTRAINTTYPE"] != "="))
     sl["default_include"] = np.where(tick, "y", "")

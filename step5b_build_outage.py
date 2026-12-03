@@ -4,7 +4,8 @@ Run:  python step5b_build_outage.py                    (builds the ticked rows o
       python step5b_build_outage.py --ids N>X_ABC_1    (builds just these, for checking)
 
 Each constraint becomes one PLEXOS constraint named <GENCONID>_MMSOUT, so names never clash with the system-normal
-build (_MMS). Its LHS is built exactly as in step3 (build_lhs). Its RHS comes from a dated data file: one value per
+build (_MMS). An equality ("=") constraint becomes two, <GENCONID>_MMSOUT_LE and _GE (see constraint_parts), because
+an RHS can't switch an equality off outside its windows. Its LHS is built exactly as in step3 (build_lhs). Its RHS comes from a dated data file: one value per
 half-hour of the horizon, the step5a profile inside the constraint's outage windows (rounded outward to whole
 half-hours) and "no limit" outside them. Every row carries the OUTAGE_SCENARIO scenario and OUTAGE_CATEGORY category,
 so the whole lot can be switched on or off in PLEXOS.
@@ -107,6 +108,22 @@ def rhs_rows(name, profile, on, stamps, no_limit):
     return pd.concat([lead, df, tail], ignore_index=True)
 
 
+def constraint_parts(genconid, sense, profile):
+    """[(PLEXOS name, sense, 48-value profile)] for one constraint.
+
+    An equality can't be switched off by its RHS (a "no limit" value would force LHS = 1e5), so it is built as two
+    inequalities with the same LHS: <name>_LE ("<=") and <name>_GE (">="). Inside its windows they hold the LHS at the
+    profile, as the equality does; outside, each has its own "no limit". A half-hour where the equality's profile is
+    switched off (|RHS| >= SWAMP_MW, e.g. 9,999.999) is "no limit" in both halves: in the GE half it would otherwise
+    force the LHS up to that value.
+    """
+    if sense != "=":
+        return [(plexos_name(genconid), sense, profile)]
+    off = np.abs(profile) >= orhs.SWAMP_MW
+    return [(plexos_name(genconid) + "_LE", "<=", np.where(off, orhs.no_limit_value("<="), profile)),
+            (plexos_name(genconid) + "_GE", ">=", np.where(off, orhs.no_limit_value(">="), profile))]
+
+
 # =============================================================================
 # PLEXOS ROWS: step3's rows, re-labelled for the outage build
 # =============================================================================
@@ -168,9 +185,6 @@ def main():
             issues.append(issue(g, "not in step5a's outputs (re-run step5a, not built)"))
             continue
         sense = gencondata.loc[g, "CONSTRAINTTYPE"]
-        if sense == "=":     # "no limit" can't switch an equality off: outside its windows it would force LHS = 1e5
-            issues.append(issue(g, "equality constraint (not built: an RHS can't switch it off outside its windows)"))
-            continue
         terms = all_terms[all_terms["GENCONID"] == g].reset_index(drop=True)
         if terms.empty:
             issues.append(issue(g, "no LHS terms (not built)"))
@@ -179,21 +193,25 @@ def main():
         if not on.any():
             issues.append(issue(g, "no outage window inside the horizon (not built)"))
             continue
-        name = plexos_name(g)
-        m, p, lhs_issues, built, n_proxy = s3.build_lhs(g, terms, cp_to_duids, mapped, proxies, info, name=name)
-        issues += lhs_issues
-        p = wpf.add_general_property(p, name, sense)
-        p = wpf.add_RHS_property(p, name)
-        m, p = relabel(m, p)
-        memberships += m
-        properties += p
-        rhs_tables.append(rhs_rows(name, profiles[g], on, stamps, orhs.no_limit_value(sense)))
+        for k, (name, part_sense, profile) in enumerate(constraint_parts(g, sense, profiles[g])):
+            m, p, lhs_issues, built, n_proxy = s3.build_lhs(g, terms, cp_to_duids, mapped, proxies, info, name=name)
+            if k == 0:                     # the LE / GE halves of an equality share their LHS issues
+                issues += lhs_issues
+            p = wpf.add_general_property(p, name, part_sense)
+            p = wpf.add_RHS_property(p, name)
+            m, p = relabel(m, p)
+            memberships += m
+            properties += p
+            rhs_tables.append(rhs_rows(name, profile, on, stamps, orhs.no_limit_value(part_sense)))
+        if sense == "=":
+            issues.append(issue(g, "equality built as an LE + GE pair (check)",
+                                detail=f"{plexos_name(g)}_LE and {plexos_name(g)}_GE; RHS = median"))
         rm_name = method.get(g, "")
         if str(rm_name)[:1] in {str(k) for k in orhs.WEAK_METHODS}:
             issues.append(issue(g, "weaker RHS method (check)", detail=str(rm_name)))
         abs_factor = terms["FACTOR"].astype(float).abs()
         built_share = abs_factor[terms.index.isin(built)].sum() / abs_factor.sum() if abs_factor.sum() else 1.0
-        summary.append({"GENCONID": g, "sense": sense, "rhs_method": rm_name, "n_terms": len(terms), "n_terms_built": len(built),
+        summary.append({"GENCONID": g, "sense": sense + (" (LE + GE pair)" if sense == "=" else ""), "rhs_method": rm_name, "n_terms": len(terms), "n_terms_built": len(built),
                         "proxy_terms": n_proxy, "built_factor_share": round(built_share, 3),
                         "active_hours": on.sum() / 2, "n_windows": len(windows[g])})
         print(f"[{n}/{len(ids)}] {g}: {len(built)}/{len(terms)} terms ({built_share:.0%} of factor), "

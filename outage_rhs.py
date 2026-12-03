@@ -10,6 +10,7 @@ For each constraint, the first method that applies:
   4 constraintvalue   CONSTRAINTVALUE, unless it is a placeholder (0, or |value| >= SWAMP_MW).
   5 no_limit          no limit, flagged for review.
 ">=" constraints: the tight side is a HIGH RHS, so P40 becomes P60 and "no limit" is -NO_LIMIT_VALUE.
+"=" constraints: no tight side, so the median (P50); step5b builds them as an LE + GE pair.
 
 The functions were moved here from outage_rhs_test.py (the analysis that chose the rule), which keeps its own copies
 so its committed results stay reproducible. Used by step5a_outage_sets.py.
@@ -24,6 +25,7 @@ import rhs_methods as rm
 # SETTINGS
 # =============================================================================
 STAT = "p40"                # for "<="; mirrored to P60 for ">=" (sense_stat)
+EQUALITY_STAT = "p50"       # for "=": the median (no tight side)
 SWAMP_MW = 5000             # |RHS| at or above this = switched off (step2's SWAMP_MW)
 REAL_MIN_MW = 1.0           # |RHS| below this is a "unit held at zero" placeholder, not a real limit (step2's FLOW_TOLERANCE_MW)
 DUP_COSINE = 0.8            # LHS similarity for a family donor (step1b's DUP_COSINE)
@@ -104,7 +106,11 @@ def no_limit_value(sense):
 
 
 def sense_stat(sense):
-    """The statistic on the tight side: STAT for "<=" and "=", the mirror (P60 for P40) for ">="."""
+    """The statistic on the tight side: STAT for "<=", the mirror (P60 for P40) for ">=". An equality has no tight
+    side (any value forces the flow), so it takes the median (EQUALITY_STAT; Blake 2026-12-03, untested: the RHS test
+    left equality constraints out of scoring)."""
+    if sense == "=":
+        return EQUALITY_STAT
     return f"p{100 - rm.percentile_of(STAT):g}" if sense == ">=" else STAT
 
 

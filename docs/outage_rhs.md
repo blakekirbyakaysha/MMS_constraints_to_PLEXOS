@@ -21,6 +21,7 @@ For each constraint in an outage set due within the 2-month horizon, take the fi
   - Build one value per half-hour of the day (48 values, the same in every month). Each value is the P40 of that half-hour's RHS values plus those of the half-hour either side ("hod_hh3").
   - Switched-off values (\|RHS\| ≥ 5,000 MW) stay in the pool.
   - Don't key the profile by outage set, formula version or season.
+- **"=" constraints** (none in the Dec 2026 forward book): an equality has no tight side, so the RHS is the median (P50). Decided by Blake on 2026-12-03, but not tested: the tests left equality constraints out of scoring. Because no RHS value switches an equality off, step5b builds it as an LE + GE pair with the same LHS (no limit in both outside its windows, and in any half-hour where the profile is switched off). Equalities are not ticked by default; tick them case by case.
 - **">=" constraints** (31 in the forward book, mostly battery charging limits): the tight side is a *high* RHS. So use P60 instead of P40, and "no limit" is −100,000 instead of +100,000.
 - **Family donors (method 3).**
   - Donors are constraints with the same sense and an LHS factor vector with cosine similarity ≥ 0.8 (step1b's `DUP_COSINE`).

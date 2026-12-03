@@ -61,6 +61,7 @@ def choose_constraints(ids_from_command_line):
     return ticked["GENCONID"].tolist()
 
 
+EQUALITY_OFF_MW = 5000      # |RHS| at or above this is "switched off" (step2's SWAMP_MW); an equality can't be switched off
 MIN_MONTHS_WITH_RHS = 6     # warn when a constraint has RHS data in fewer calendar months than this (of 12)
 PLEXOS_SUFFIX = "_MMS"      # added to every constraint name so these never clash with constraints already in the model
 
@@ -265,7 +266,7 @@ def build_lhs(genconid, terms, cp_to_duids, mapped, proxies, info, name=None):
 # =============================================================================
 # RHS of one constraint
 # =============================================================================
-def build_rhs(genconid, start, end):
+def build_rhs(genconid, start, end, sense="<="):
     """RHS profile rows (Name, Pattern, Value) plus issues. Returns None for rows if there is no data."""
     rhs_5min = mq.get_rhs(genconid, start, end)
     if rhs_5min.empty:
@@ -290,6 +291,14 @@ def build_rhs(genconid, start, end):
     n_no_limit = int((prof["value"] >= rm.NO_LIMIT_VALUE).sum())
     if n_no_limit:
         issues.append(issue(genconid, "RHS no-limit cells", detail=f"{n_no_limit} of 576 cells at {rm.NO_LIMIT_VALUE:g} MW"))
+    if sense == "=":
+        # An equality is never switched off by its RHS: a "no limit" or switched-off value forces the LHS to that value
+        n_off = int((prof["value"].abs() >= EQUALITY_OFF_MW).sum())
+        if n_off:
+            issues.append(issue(genconid, "equality with no-limit or switched-off RHS cells",
+                                detail=f"WARNING: {n_off} of 576 cells have |RHS| >= {EQUALITY_OFF_MW:g} MW. For an equality "
+                                       f"constraint these don't switch it off: they force the LHS to that value. Check the "
+                                       f"RHS profile, or untick the constraint."))
     rows = pd.DataFrame({"Name": plexos_name(genconid),
                          "Pattern": "M" + prof["month"].astype(str) + ", P" + prof["hh"].astype(str),
                          "Value": prof["value"]})
@@ -341,7 +350,7 @@ def main():
             print(f"[{n}/{len(ids)}] {genconid}: no LHS terms, skipped")
             continue
 
-        rhs_rows, n_filled, rhs_issues = build_rhs(genconid, start, end)
+        rhs_rows, n_filled, rhs_issues = build_rhs(genconid, start, end, sense)
         issues += rhs_issues
         if rhs_rows is None:
             print(f"[{n}/{len(ids)}] {genconid}: no RHS data, skipped")

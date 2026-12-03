@@ -1,6 +1,6 @@
 # Planned-outage constraints: Phase 0 (checks before building)
 
-Status (2026-12-02): **Phase 0 is closed** (checks done, results accepted). Nothing for outage constraints is built yet; the next stage is the RHS approach (see Next steps). The work is analysis only, plus one change to step1 (see "Change to step1" below).
+Status (2026-12-02): **Phase 0 is closed** (checks done, results accepted). Nothing for outage constraints is built yet; the RHS approach is now chosen ([outage_rhs.md](outage_rhs.md), 2026-12-03) and the build is next. The work is analysis only, plus one change to step1 (see "Change to step1" below).
 
 ## What this is for
 
@@ -140,5 +140,5 @@ Step1 was re-run on 2026-12-02 (window 2025-12-02 to 2026-12-02) with this test 
 
 ## Next steps
 
-1. Decide the RHS approach for outage constraints (fallback for constraints with no history, and the statistic).
+1. ~~Decide the RHS approach for outage constraints.~~ Done 2026-12-03: see [outage_rhs.md](outage_rhs.md).
 2. Build: read the NOS for the next 2 months, map sets to constraints, and write PLEXOS memberships, properties and RHS under the `Outage Constraints` scenario and their own category. Follow the same conventions as step3 (the `_MMS` suffix, the mapping workbook and issues files).

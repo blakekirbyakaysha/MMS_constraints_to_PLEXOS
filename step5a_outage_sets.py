@@ -16,6 +16,8 @@ Writes:
     outage_rhs_profiles.csv         RHS per constraint x month x half-hour (GENCONID, month, hh, value), for the
                                     horizon's months. The same on every day of a month; it differs between months
                                     only for "2 own_history + rating" constraints (line ratings, below)
+    outage_donor_profiles.csv       method 3: each donor's scaled profile (GENCONID, donor, cosine, scale, hh, value),
+                                    for step5c's RHS review charts
     outage_dates_unconfirmed.csv    outages whose dates are placeholders (year 2099): listed, not built
     outage_excluded.csv             constraints in the sets that step1's exclusions drop, with the reason
     horizon.csv                     NOS read time, horizon and history window (read by step5b)
@@ -51,6 +53,12 @@ import step1_find_constraints as s1
 # =============================================================================
 HORIZON_MONTHS = 2            # plan decision 1 (confirmed by the Phase 0 backtest)
 HISTORY_MONTHS = 24           # own history and donor history (docs/outage_rhs.md)
+REVIEW_TIGHT = 0.10           # rhs_review "tight": built RHS more than this much tighter than the last episode (backtest: analysis/outage_rhs_guard_test.py)
+GUARD = True                  # method 2 guard (docs/outage_rhs.md, "Review flags"): where the own-history profile is more than
+                              # REVIEW_TIGHT tighter than the last episode, use the looser of it and the last episode's profile
+STEPPING_PERCENTILE = 75      # method 2 on a stepping constraint (history spread >= REVIEW_STEPPING): use this percentile instead of P40
+STEPPING_EXEMPT = "Q_2+1_"    # ...except this family, where the guard already lands on the top level (docs/outage_rhs.md, "Review flags")
+REVIEW_STEPPING = 1.0         # rhs_review "stepping": history spread (P90-P10)/|median| at or above this (state-dependent limit)
 HERE = Path(__file__).resolve().parent
 SHORTLIST_FILE = HERE / "outage_constraint_shortlist.csv"
 SYSTEM_NORMAL_SHORTLIST = HERE / "constraint_shortlist.csv"
@@ -58,7 +66,7 @@ HISTORY_DIR = HERE / "shortlist_history"
 MAPPING_FILE = HERE / "DUID PLEXOS mapping with BESS.xlsx"
 OUT_DIR = HERE / "outputs" / "outage_sets"
 SHORTLIST_COLUMNS = [
-    "include", "default_include", "GENCONID", "CONSTRAINTTYPE", "rhs_method", "rhs_weak", "rhs_note", "rhs_rating", "rhs_min", "rhs_max", "can_bind",
+    "include", "default_include", "GENCONID", "CONSTRAINTTYPE", "rhs_method", "rhs_weak", "rhs_review", "rhs_guarded", "vs_last_pct", "hist_spread", "rhs_note", "rhs_rating", "rhs_min", "rhs_max", "can_bind",
     "ticked_system_normal", "n_outages", "statuses", "first_start", "last_end", "window_hours", "long_outage", "sets",
     "rhs_formula", "spd_types", "episodes_24m", "invoked_hours_24m", "binding_hours_24m", "last_in_dispatch",
     "n_donors", "best_donor", "CONSTRAINTVALUE", "n_terms_cp", "n_terms_ic", "n_terms_region", "mapped_share", "DESCRIPTION"]
@@ -327,11 +335,20 @@ def main():
     lk = orhs.rating_lookup(q.get_ratings(spds, rating_start, hist_end))
 
     # 4. RHS method per constraint (first that applies). Profiles are 12 x 48 (month x half-hour).
-    rows, profiles = {}, {}
+    rows, profiles, donor_rows = {}, {}, []
+    p_step = {}                   # stepping constraints: the STEPPING_PERCENTILE profile
+    last_ep, last_prof, spread = {}, {}, {}   # per constraint: last episode's real 48 values; its filled P40 profile; history spread
     need_donors = []
     for g in ok:
         sense = g_idx.loc[g, "CONSTRAINTTYPE"]
         df_hh, stats = history_stats(g, hist_start, hist_end)
+        last_ep[g] = orhs.last_episode_profile(df_hh)
+        if df_hh is not None and not df_hh.empty:
+            ep_no = orhs.episode_numbers(df_hh)
+            last_prof[g] = orhs.own_profile(df_hh[ep_no == ep_no.max()], g_idx.loc[g, "CONSTRAINTTYPE"])
+        spread[g] = orhs.history_spread(df_hh)
+        if pd.notna(spread[g]) and spread[g] >= REVIEW_STEPPING and df_hh is not None and not g.startswith(STEPPING_EXEMPT):
+            p_step[g] = orhs.own_profile_at(df_hh, g_idx.loc[g, "CONSTRAINTTYPE"], STEPPING_PERCENTILE)
         r = {"GENCONID": g, "CONSTRAINTTYPE": sense, "rhs_formula": formulas.loc[g, "formula"],
              "spd_types": formulas.loc[g, "spd_types"], "rhs_note": "", "rhs_rating": "", **stats}
         if r["rhs_formula"] in ("fixed", "constant"):
@@ -369,12 +386,42 @@ def main():
             r["best_donor"] = dl[0][0]
             dh = [(rm.prepare_half_hours(q.get_rhs(d, hist_start, hist_end)), scale) for d, _, scale, _ in dl]
             profiles[g] = orhs.by_month(orhs.donor_median(dh, sense))
+            for (d, cos, scale, _), prof in zip(dl, orhs.donor_profiles(dh, sense)):
+                donor_rows += [{"GENCONID": g, "donor": d, "cosine": round(float(cos), 3), "scale": round(float(scale), 4),
+                                "hh": h + 1, "value": round(float(v), 4)} for h, v in enumerate(prof)]
         elif orhs.cv_usable(g_idx.loc[g, "CONSTRAINTVALUE"]):
             r["rhs_method"] = 4
             profiles[g] = orhs.by_month(np.full(48, float(g_idx.loc[g, "CONSTRAINTVALUE"])))
         else:
             r["rhs_method"] = 5
             profiles[g] = orhs.by_month(np.full(48, orhs.no_limit_value(sense)))
+
+    # 4b. Method 2 guard. The backtest (analysis/outage_rhs_guard_test.py) found that where the own-history P40 is more than
+    #     REVIEW_TIGHT tighter than the most recent episode, it is more than 10% too tight on 59% of the next episode's
+    #     half-hours; the looser of it and the last episode's profile cuts that to 22% (too loose 6% -> 18%). Applied to
+    #     method 2 incl. line-rating constraints (rating case untested: the backtest did not replay ratings), never to "=".
+    #     vs_last_pct keeps the value
+    #     BEFORE the guard so the flag still shows what drove it.
+    first_m = h_start.month - 1          # the horizon's first month (h_months is in calendar order, which can differ)
+    vs_last = {g: orhs.tightness(profiles[g][first_m], last_ep[g], g_idx.loc[g, "CONSTRAINTTYPE"]) for g in profiles}
+    n_guarded = n_step = 0
+    for g, r in rows.items():
+        sense = g_idx.loc[g, "CONSTRAINTTYPE"]
+        if g in p_step and r.get("rhs_method") == 2 and not r["rhs_rating"] and sense != "=":
+            profiles[g] = orhs.by_month(p_step[g])
+            r["rhs_guarded"] = f"p{STEPPING_PERCENTILE}"
+            r["rhs_note"] = (r["rhs_note"] + f" stepping constraint: P{STEPPING_PERCENTILE} of its history, not P40").strip()
+            n_step += 1
+            continue
+        if (GUARD and r.get("rhs_method") == 2 and sense != "=" and g in last_prof
+                and pd.notna(vs_last[g]) and vs_last[g] > REVIEW_TIGHT):
+            loose = np.maximum if sense != ">=" else np.minimum
+            profiles[g] = loose(profiles[g], last_prof[g][None, :])
+            r["rhs_guarded"] = "looser"
+            r["rhs_note"] = (r["rhs_note"] + f" raised to the last episode's level (was {100 * vs_last[g]:.0f}% tighter)").strip()
+            n_guarded += 1
+    print(f"Method 2 guard: {n_guarded} constraints raised to the looser of their own-history P40 and the last episode; "
+          f"{n_step} stepping constraints set to P{STEPPING_PERCENTILE} of their history")
 
     # 5. Window measures per constraint
     wm = members[members["GENCONID"].isin(ok)].merge(windows, left_on="W", right_index=True)
@@ -395,6 +442,14 @@ def main():
     sl["rhs_min"] = prof.min(axis=1).round(3)
     sl["rhs_max"] = prof.max(axis=1).round(3)
     sl["rhs_weak"] = sl["rhs_method"].isin(orhs.WEAK_METHODS).map({True: "y", False: ""})
+    # Review flags (docs/outage_rhs.md, "Review flags"): how far the built RHS (first horizon month) sits from what AEMO
+    # last used, and how much the limit has moved over the history. Method 1 (constant) is exact: never flagged.
+    sl["vs_last_pct"] = [round(100 * vs_last[g], 1) if pd.notna(vs_last[g]) else np.nan for g in sl.index]   # before the guard
+    sl["hist_spread"] = [round(spread[g], 2) if pd.notna(spread[g]) else np.nan for g in sl.index]
+    is_const = sl["rhs_method"] == 1
+    tight = (pd.Series([vs_last[g] for g in sl.index], index=sl.index) > REVIEW_TIGHT) & ~is_const    # unrounded, as the guard
+    stepping = (sl["hist_spread"] >= REVIEW_STEPPING) & ~is_const
+    sl["rhs_review"] = np.select([tight & stepping, tight, stepping], ["tight+stepping", "tight", "stepping"], "")
     sl["rhs_method"] = sl["rhs_method"].map(lambda m: f"{m} {orhs.METHOD_NAMES[m]}")
     sl.loc[sl["rhs_rating"].fillna("") != "", "rhs_method"] = "2 own_history + rating"
     counts = terms.pivot_table(index="GENCONID", columns="TERM_TYPE", values="TERM_ID", aggfunc="count").reindex(
@@ -433,6 +488,8 @@ def main():
     long_prof = pd.DataFrame([{"GENCONID": g, "month": m, "hh": h + 1, "value": round(float(v[m - 1, h]), 4)}
                               for g, v in profiles.items() for m in h_months for h in range(48)])
     long_prof.to_csv(OUT_DIR / "outage_rhs_profiles.csv", index=False)
+    pd.DataFrame(donor_rows, columns=["GENCONID", "donor", "cosine", "scale", "hh", "value"]).to_csv(
+        OUT_DIR / "outage_donor_profiles.csv", index=False)
     unconfirmed.to_csv(OUT_DIR / "outage_dates_unconfirmed.csv", index=False)
     excluded.to_csv(OUT_DIR / "outage_excluded.csv", index=False)
     pd.DataFrame([{"nos_read": nos_read, "horizon_start": h_start, "horizon_end": h_end, "history_start": hist_start,

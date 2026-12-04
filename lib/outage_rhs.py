@@ -105,6 +105,57 @@ def episode_count(df_hh):
     return int(1 + (np.diff(dates).astype("timedelta64[D]").astype(int) > EPISODE_GAP_DAYS + 1).sum())
 
 
+def episode_numbers(df_hh):
+    """Episode number (1, 2, ... chronological) of each row of df_hh, by the same gap rule as episode_count."""
+    dates = np.sort(df_hh["date"].unique())
+    ep = np.cumsum(np.r_[True, np.diff(dates).astype("timedelta64[D]").astype(int) > EPISODE_GAP_DAYS + 1])
+    return df_hh["date"].map(dict(zip(dates, ep)))
+
+
+def episode_profile(df_hh):
+    """48 values (half-hours 1..48): the mean RHS of the half-hours in df_hh, NaN where there is no real limit
+    (switched off, "no limit" or about 0). df_hh is usually one episode."""
+    real = df_hh[is_real(df_hh["rhs"].to_numpy(), df_hh["no_limit"].to_numpy())]
+    return real.groupby("hh")["rhs"].mean().reindex(range(1, 49)).to_numpy()
+
+
+def last_episode_profile(df_hh):
+    """episode_profile of the most recent episode in df_hh (all NaN if there is none)."""
+    if df_hh is None or df_hh.empty:
+        return np.full(48, np.nan)
+    ep = episode_numbers(df_hh)
+    return episode_profile(df_hh[ep == ep.max()])
+
+
+MIN_COMPARE_HH = 4          # half-hours that must have a real value in both profiles for a comparison
+
+
+def tightness(built, actual, sense):
+    """How much tighter `built` is than `actual` (two 48-value profiles), as the mean over the half-hours where both
+    are real: (actual - built) / |actual| for "<=", the mirror for ">=", each half-hour capped at +-1. So +0.25 means
+    the built limit is on average 25% tighter than the actual one, -0.25 that it is 25% looser. NaN if fewer than
+    MIN_COMPARE_HH half-hours can be compared. "=" has no tight side: returns NaN."""
+    if sense == "=":
+        return np.nan
+    built, actual = np.asarray(built, float), np.asarray(actual, float)
+    ok = (np.abs(built) < SWAMP_MW) & (np.abs(actual) >= REAL_MIN_MW) & (np.abs(actual) < SWAMP_MW)
+    if ok.sum() < MIN_COMPARE_HH:
+        return np.nan
+    rel = (actual[ok] - built[ok]) / np.abs(actual[ok])
+    return float(np.clip(rel if sense != ">=" else -rel, -1, 1).mean())
+
+
+def history_spread(df_hh):
+    """(P90 - P10) / |median| of the real half-hour RHS values in df_hh: how much the limit has moved over the
+    history. 0 for a flat limit; large when it steps between levels (state-dependent constraints). NaN if no real values."""
+    if df_hh is None or df_hh.empty:
+        return np.nan
+    v = df_hh.loc[is_real(df_hh["rhs"].to_numpy(), df_hh["no_limit"].to_numpy()), "rhs"].to_numpy()
+    if len(v) == 0 or np.median(v) == 0:
+        return np.nan
+    return float((np.percentile(v, 90) - np.percentile(v, 10)) / abs(np.median(v)))
+
+
 def no_limit_value(sense):
     return -rm.NO_LIMIT_VALUE if sense == ">=" else rm.NO_LIMIT_VALUE
 
@@ -146,12 +197,16 @@ def own_profile(df_hh, sense):
     return hod_profile(for_sense(df_hh, sense), sense_stat(sense))
 
 
-def donor_median(donor_hh, sense):
-    """Method 3. donor_hh = [(half-hour DataFrame, scale), ...], best donor first, at most MAX_DONORS.
+def own_profile_at(df_hh, sense, p):
+    """own_profile at percentile p on the tight side (P75 for "<=" is P25 for ">=")."""
+    return hod_profile(for_sense(df_hh, sense), f"p{100 - p:g}" if sense == ">=" else f"p{p:g}")
 
-    Each donor's real values are multiplied by its LHS scale factor (switched-off and "no limit" values stay as they
-    are); its profile is built as in own_profile. Per half-hour the median is taken, with the tighter of the two middle
-    values when the count is even, so the result is always one donor's value.
+
+def donor_profiles(donor_hh, sense):
+    """The scaled hour-of-day profile (48 values) of each donor, best donor first, at most MAX_DONORS.
+
+    donor_hh = [(half-hour DataFrame, scale), ...]. Each donor's real values are multiplied by its LHS scale factor
+    (switched-off and "no limit" values stay as they are); its profile is built as in own_profile.
     """
     profs = []
     for dh, scale in donor_hh[:MAX_DONORS]:
@@ -159,7 +214,13 @@ def donor_median(donor_hh, sense):
         real = is_real(dh["rhs"].to_numpy(), dh["no_limit"].to_numpy())
         dh.loc[real, "rhs"] = dh.loc[real, "rhs"] * scale
         profs.append(hod_profile(dh, sense_stat(sense)))
-    v = np.sort(np.vstack(profs), axis=0)
+    return profs
+
+
+def donor_median(donor_hh, sense):
+    """Method 3. Per half-hour the median of the donors' profiles (donor_profiles), with the tighter of the two
+    middle values when the count is even, so the result is always one donor's value."""
+    v = np.sort(np.vstack(donor_profiles(donor_hh, sense)), axis=0)
     middle = np.vstack([v[(len(v) - 1) // 2], v[len(v) // 2]])     # the same row twice when the count is odd
     return (np.max if sense == ">=" else np.min)(middle, axis=0)
 

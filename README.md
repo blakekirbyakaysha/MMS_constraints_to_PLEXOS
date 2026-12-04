@@ -99,6 +99,9 @@ Run both steps at every model build. These steps build only the constraints that
 2. **`python step5b_build_outage.py`**: builds the ticked rows into a new folder, `outputs\build_outage\<date_time>\`.
    - It warns if step5a's NOS read is more than 2 days old.
    - `--ids <ID> ...` builds just those constraints, into `outputs\build_outage_ids\`.
+3. **`python step5c_plot_rhs_review.py`** (optional, after ticking): one chart per ticked constraint, built RHS against
+   its own history (P10 to P90, median, last episode; donors for method 3), in `outputs\outage_sets\rhs_review\`.
+   Method 1 (constant) is skipped unless you pass `--all`.
 
 How the outage constraints are chosen:
 - **Outages:** statuses SUBMIT, RESUBMIT, MTLTP, STLTP, PDLTP, PTP and PTR; the latest record of each resubmission
@@ -111,6 +114,9 @@ How the outage constraints are chosen:
   that applies: 1 constant RHS, used exactly; 2 own history (P40 of each half-hour and its neighbours, P60 for ">=");
   3 median of similar constraints ("family donors"); 4 CONSTRAINTVALUE; 5 no limit. Methods 3 to 5 are weaker:
   they have `rhs_weak = y` and are listed in `issues.csv`. The full rule is in [docs/outage_rhs.md](docs/outage_rhs.md).
+- **Review flags** (`rhs_review`, `vs_last_pct`, `hist_spread`): `tight` = the built RHS is more than 10% tighter than the
+  most recent episode; `stepping` = the limit has moved a lot over the history (state-dependent). Flagged constraints are
+  the ones to look at in the step5c charts (`--flagged`). See "Review flags" in [docs/outage_rhs.md](docs/outage_rhs.md).
 - **Line ratings** (`2 own_history + rating`): when a constraint's RHS formula contains the rating of the line it
   protects (most thermal constraints), its own history is used with the rating taken out, and the rating AEMO
   typically uses in that month and half-hour is added back. This corrects history from another season. The

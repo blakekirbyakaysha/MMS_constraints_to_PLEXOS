@@ -44,15 +44,35 @@ ID_CHUNK = 100                       # GENCONIDs per LHS query
 # =============================================================================
 # HELPERS
 # =============================================================================
+BUSY_RETRIES = 30                     # waits (10 s, 20 s ... capped at 60 s) when the account is at its concurrent-request limit
+
+
+def is_busy_reply(text):
+    """True if NEOpoint answered with its concurrent-request limit message instead of data."""
+    return "concurrent requests" in text[:300].lower()
+
+
 def qt_post_request(sql, retries=3):
     """Send a query to NEOpoint and return a DataFrame (retries on failure)."""
     params = {"query": sql, "key": API_KEY, "format": "csv"}
-    for attempt in range(1, retries + 1):
+    busy_tries = 0
+    attempt = 0
+    while attempt < retries:
+        attempt += 1
         try:
             response = requests.post(NEOPOINT_URL, params=params, timeout=120)
             response.raise_for_status()
             if not response.text.strip():
                 raise ValueError("NEOpoint returned an empty response.")
+            if busy_tries < BUSY_RETRIES and is_busy_reply(response.text):
+                # the account's concurrent-request limit: HTTP 200 with the message as the CSV header. Wait and ask again
+                # (does not use up one of the `retries` attempts).
+                busy_tries += 1
+                wait = min(10 * busy_tries, 60)
+                print(f"NEOpoint is at its concurrent-request limit; waiting {wait}s (try {busy_tries}/{BUSY_RETRIES})")
+                time.sleep(wait)
+                attempt -= 1
+                continue
             return pd.read_csv(io.StringIO(response.text))
         except (requests.exceptions.RequestException, pd.errors.ParserError, ValueError) as exc:
             print(f"Query attempt {attempt}/{retries} failed: {exc}")

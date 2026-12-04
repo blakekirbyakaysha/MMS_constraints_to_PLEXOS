@@ -1,8 +1,8 @@
-step5a_outage_sets.py run 2026-12-03 16:01 (local)
-NOS read: 2026-12-03 14:56 NEM time
-Horizon: 2026-12-03 to 2027-02-03 (2 months)
-RHS history: 2024-12-03 to 2026-12-03
+step5a_outage_sets.py run 2026-12-04 13:01 (local)
+NOS read: 2026-12-04 11:56 NEM time
+Horizon: 2026-12-04 to 2027-02-04 (2 months)
+RHS history: 2024-12-04 to 2026-12-04
 Statuses kept: SUBMIT, RESUBMIT, MTLTP, STLTP, PDLTP, PTP, PTR
-Outages: 169, outage x set windows: 210, unconfirmed outages: 4
-Constraints: 901 in the sets, 160 excluded, 741 in the shortlist, 237 ticked by default, 237 ticked after 0 kept edits
-RHS method: 1 constant: 126, 2 own_history: 394, 2 own_history + rating: 186, 3 family_donors: 35
+Outages: 166, outage x set windows: 205, unconfirmed outages: 4
+Constraints: 896 in the sets, 160 excluded, 736 in the shortlist, 232 ticked by default, 232 ticked after 0 kept edits
+RHS method: 1 constant: 124, 2 own_history: 390, 2 own_history + rating: 187, 3 family_donors: 35

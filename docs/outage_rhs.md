@@ -254,7 +254,43 @@ With the rating, each percentile is slightly looser, so compare at equal flow cu
 - **Why this helps when same-season training didn't** ("Outage set, formula version and season don't help" above): picking same-season episodes throws data away, whereas the rating corrects every episode for the season and keeps them all.
 - These 128 constraints score worse than the 590 in the main test (4.5% flow cut at plain P40, against 2.5%): thermal constraints with a rating term are among the harder ones.
 
-### Caveats
+### Review flags
+
+Added 2026-12-04, after Blake saw built RHS profiles well under the most recent episode (the Q_2+1_R2 / R4 families, N>V_MSSGG_TX, N^^V_CNCW_1, N::Q_LDTM_LDTW). **Adopted 2026-12-04 (Blake): the method 2 guard** (below). Everything else about the rule is unchanged.
+
+step5a writes three columns to `outage_constraint_shortlist.csv`:
+
+| Column | Meaning |
+|---|---|
+| `vs_last_pct` | How much tighter the built RHS (first horizon month) is than the most recent episode's RHS, as a mean over the half-hours where both are real, each half-hour capped at +-100%. Positive = tighter. `lib/outage_rhs.py` `tightness()`. |
+| `hist_spread` | (P90 - P10) / \|median\| of the real RHS values over the 24-month history. Large = the limit steps between levels (state-dependent: it depends on which units are on). |
+| `rhs_review` | `tight` if `vs_last_pct` > 10 (`REVIEW_TIGHT`); `stepping` if `hist_spread` >= 1.0 (`REVIEW_STEPPING`); `tight+stepping` for both. Blank otherwise and always for method 1. |
+
+`python step5c_plot_rhs_review.py --flagged` charts only the flagged, ticked constraints (built RHS against the history band and the last episode).
+
+**Backtest** (`analysis/outage_rhs_guard_test.py`, 2026-12-04; 295 constraints with method "2 own_history", 1,803 held-out episodes, each rule built from earlier episodes only and scored against the next episode's real RHS; "too tight" = the profile is more than 10% tighter than the actual RHS):
+
+| Rule | All: too tight / too loose | Flagged `tight`: too tight / too loose |
+|---|---|---|
+| p40_all (the build rule) | 20.1% / 15.1% | 58.7% / 5.7% |
+| last1 (most recent episode) | 18.8% / 14.3% | 23.6% / 18.2% |
+| looser_of (looser of p40_all and last1) | 13.4% / 19.5% | 22.1% / 18.5% |
+| p75_all | 8.6% / 29.6% | 24.7% / 17.0% |
+| guard_looser (looser_of only when flagged) | 16.0% / 16.6% | 22.1% / 18.5% |
+
+- Where P40 is more than 10% tighter than the last earlier episode, it is more than 10% too tight on 59% of half-hours; elsewhere it is balanced (15% / 16%).
+- Falling back to the looser of P40 and the last episode when flagged cuts the flagged group's too-tight share to 22% and costs 13 points of too-loose there. Not adopted yet: it is a decision for Blake.
+- Stepping constraints (spread >= 0.5, 78 constraints) stay poor under every rule (best: 27% too tight, 31% too loose). A profile from past episodes cannot predict which unit-status state an outage will produce.
+
+**The guard (adopted).** For a constraint on method 2 (plain or "2 own_history + rating"; not "="), if the own-history P40 is more than 10% tighter than the most recent episode (`vs_last_pct` > 10), step5a builds the looser, half-hour by half-hour, of that P40 profile and the last episode's profile (P40 of the last episode alone, with empty half-hours filled from coarser pools as in method 2). The shortlist then has `rhs_guarded = y` and an `rhs_note`; `vs_last_pct` and `rhs_review` stay as they were BEFORE the guard so you can see what triggered it. Set `GUARD = False` in step5a to switch it off. `rhs_guarded = looser` marks it. In the 2026-12-04 run (with the stepping rule below) it raised 38 constraints (30 ticked). From 2026-12-04 the guard also covers line-rating constraints (rating profiles are 12 x 48, so the last episode's profile is broadcast across the months). **This is untested**: the backtest only covers plain method 2. It was added because two rating constraints (V>>X5_WBBA_KGBE, V>>DBT_DDTX3_DDTX) were flagged `tight` (rating step change and formula-factor change that the calendar-month rating average does not handle). The count above predates this change.
+
+Tested and rejected: loosening only at half-hours where the last episode has a real value (`guard_masked`). It scored worse on the flagged group (28.9% too tight, 13.8% too loose, against 22.1% / 18.5% for the adopted rule), so the fill outside the last episode's hours carries information.
+
+**Stepping rule (adopted 2026-12-04, Blake).** A plain method-2 constraint whose history spread (`hist_spread`) is at least 1.0 (`REVIEW_STEPPING`) gets the P75 of its history (P25 for ">=") instead of P40, and does not get the guard. The Q_2+1_* family is exempt (`STEPPING_EXEMPT`): its guard result already equals its P90. Marked `rhs_guarded = p75`. Backtest on the 22 stepping constraints outside Q_2+1 (194 holdouts across all stepping): P40 49% too tight / 34% too loose; guard 39% / 41%; P75 21% / 57%; P90 11% / 70%. P75 trades fewer false constraints for a looser limit: on some constraints it is switched off in every half-hour (|RHS| >= 5,000 MW), so `can_bind` goes blank and they are no longer ticked by default (2026-12-04: S_PPT+SNPT+BLVR_220, V::N_HWSM_V1). Tick them by hand to build them anyway.
+
+**What the guard does not fix.** For the state-dependent families (Q_2+1_R2 / R3 / R4, whose limit is set by the status of other units) the guard puts the RHS at the last episode's level, which for the Q_2+1_R4 members is the loosest state (100% of capacity). That removes false constraint but may understate real far-north Queensland limits during an outage that puts the units in a more restricted state. The backtest cannot say which state an outage will produce; these need a decision per outage window (see the override-file idea in the plan).
+
+## Caveats
 
 - **The rating added back is a 2-year average.** Dispatch uses the rating of the day, which moves with weather for dynamic ratings. The actual rating would add about 2 more points.
 - **Some ratings are published only intermittently.** AEMO seems to publish some only while a constraint using them is in dispatch: 72% of the ratings tested had values for at least 95% of the 24 months. The mean is over the times a rating was published.

@@ -19,9 +19,9 @@ from pathlib import Path
 
 import pandas as pd
 
-import mms_queries as mq
-import rhs_methods as rm
-import writing_plexos_functions as wpf
+from lib import mms_queries as mq
+from lib import rhs_methods as rm
+from lib import writing_plexos_functions as wpf
 
 HERE = Path(__file__).resolve().parent
 
@@ -29,7 +29,7 @@ HERE = Path(__file__).resolve().parent
 # SETTINGS
 # =============================================================================
 RHS_METHOD = "roll3_hh1"      # how the RHS history is pooled (Blake's choice after Stage 2)
-RHS_STAT = "median"           # "median", "mean" or any percentile "pNN" (e.g. "p25", "p75"; "p50" = median)
+RHS_STAT = "p40"              # Blake 2026-11-27: P40 balances flow-cut vs under-binding (step2 / step2b). "median", "mean" or "pNN"
 IC_NAME_MAP = {}              # MMS interconnector ID -> PLEXOS Line name, only where they differ
 # PLEXOS Line names (from Blake, 2026-11-16) and their PLEXOS category. They match the MMS IDs.
 PLEXOS_LINE_CATEGORY = {
@@ -61,6 +61,7 @@ def choose_constraints(ids_from_command_line):
     return ticked["GENCONID"].tolist()
 
 
+EQUALITY_OFF_MW = 5000      # |RHS| at or above this is "switched off" (step2's SWAMP_MW); an equality can't be switched off
 MIN_MONTHS_WITH_RHS = 6     # warn when a constraint has RHS data in fewer calendar months than this (of 12)
 PLEXOS_SUFFIX = "_MMS"      # added to every constraint name so these never clash with constraints already in the model
 
@@ -155,12 +156,14 @@ def issue(genconid, kind, term_id="", factor="", detail=""):
 # =============================================================================
 # LEFT-HAND SIDE of one constraint
 # =============================================================================
-def build_lhs(genconid, terms, cp_to_duids, mapped, proxies, info):
+def build_lhs(genconid, terms, cp_to_duids, mapped, proxies, info, name=None):
     """PLEXOS membership + property rows for the terms of one constraint.
 
+    name is the PLEXOS constraint name (default plexos_name(genconid); step5b passes its own suffix).
     Returns memberships, properties, issues, the set of term numbers that were built, and the number of
     proxy terms (new projects that borrowed a proxy DUID's factor, see README.md).
     """
+    name = name or plexos_name(genconid)
     memberships, properties, issues = [], [], []
     built = set()
     proxy_objects = set()
@@ -178,7 +181,7 @@ def build_lhs(genconid, terms, cp_to_duids, mapped, proxies, info):
             line_name = IC_NAME_MAP.get(term.TERM_ID, term.TERM_ID)
             if line_name not in PLEXOS_LINE_CATEGORY:
                 issues.append(issue(genconid, "IC not in PLEXOS_LINE_CATEGORY (check PLEXOS Line name)", term.TERM_ID, factor))
-            m, p = wpf.line_rows(plexos_name(genconid), line_name, factor, PLEXOS_LINE_CATEGORY.get(line_name, "IC"))
+            m, p = wpf.line_rows(name, line_name, factor, PLEXOS_LINE_CATEGORY.get(line_name, "IC"))
             memberships += m
             properties += p
             built.add(t)
@@ -195,7 +198,7 @@ def build_lhs(genconid, terms, cp_to_duids, mapped, proxies, info):
 
         for duid in duids:
             if duid == wpf.SNOWY_PUMP_DUID:
-                m, p = wpf.snowy_pump_rows(plexos_name(genconid), factor)
+                m, p = wpf.snowy_pump_rows(name, factor)
                 memberships += m
                 properties += p
                 built.add(t)
@@ -236,21 +239,21 @@ def build_lhs(genconid, terms, cp_to_duids, mapped, proxies, info):
         f, problem = wpf.pick_factor(entry["factors"])
         if problem:
             issues.append(issue(genconid, "several factors on one PLEXOS object", plexos_object, f, problem))
-        m, p = wpf.generator_rows(plexos_name(genconid), plexos_object, entry["category"], f)
+        m, p = wpf.generator_rows(name, plexos_object, entry["category"], f)
         memberships += m
         properties += p
     for plexos_object, entry in pumps.items():
         f, problem = wpf.pick_factor(entry["factors"])
         if problem:
             issues.append(issue(genconid, "several factors on one PLEXOS object", plexos_object, f, problem))
-        m, p = wpf.pump_load_rows(plexos_name(genconid), plexos_object, entry["category"], f)
+        m, p = wpf.pump_load_rows(name, plexos_object, entry["category"], f)
         memberships += m
         properties += p
     for plexos_object, entry in batteries.items():
         g, problem = wpf.battery_generation_coefficient(entry["gen"], entry["load"])
         if problem:
             issues.append(issue(genconid, "battery G/L factors inconsistent", plexos_object, g, problem))
-        m, p = wpf.battery_rows(plexos_name(genconid), plexos_object, entry["category"], g)
+        m, p = wpf.battery_rows(name, plexos_object, entry["category"], g)
         memberships += m
         properties += p
     # Tag the proxy rows with a different memo so they can be found in PLEXOS
@@ -263,7 +266,7 @@ def build_lhs(genconid, terms, cp_to_duids, mapped, proxies, info):
 # =============================================================================
 # RHS of one constraint
 # =============================================================================
-def build_rhs(genconid, start, end):
+def build_rhs(genconid, start, end, sense="<="):
     """RHS profile rows (Name, Pattern, Value) plus issues. Returns None for rows if there is no data."""
     rhs_5min = mq.get_rhs(genconid, start, end)
     if rhs_5min.empty:
@@ -288,6 +291,14 @@ def build_rhs(genconid, start, end):
     n_no_limit = int((prof["value"] >= rm.NO_LIMIT_VALUE).sum())
     if n_no_limit:
         issues.append(issue(genconid, "RHS no-limit cells", detail=f"{n_no_limit} of 576 cells at {rm.NO_LIMIT_VALUE:g} MW"))
+    if sense == "=":
+        # An equality is never switched off by its RHS: a "no limit" or switched-off value forces the LHS to that value
+        n_off = int((prof["value"].abs() >= EQUALITY_OFF_MW).sum())
+        if n_off:
+            issues.append(issue(genconid, "equality with no-limit or switched-off RHS cells",
+                                detail=f"WARNING: {n_off} of 576 cells have |RHS| >= {EQUALITY_OFF_MW:g} MW. For an equality "
+                                       f"constraint these don't switch it off: they force the LHS to that value. Check the "
+                                       f"RHS profile, or untick the constraint."))
     rows = pd.DataFrame({"Name": plexos_name(genconid),
                          "Pattern": "M" + prof["month"].astype(str) + ", P" + prof["hh"].astype(str),
                          "Value": prof["value"]})
@@ -339,7 +350,7 @@ def main():
             print(f"[{n}/{len(ids)}] {genconid}: no LHS terms, skipped")
             continue
 
-        rhs_rows, n_filled, rhs_issues = build_rhs(genconid, start, end)
+        rhs_rows, n_filled, rhs_issues = build_rhs(genconid, start, end, sense)
         issues += rhs_issues
         if rhs_rows is None:
             print(f"[{n}/{len(ids)}] {genconid}: no RHS data, skipped")

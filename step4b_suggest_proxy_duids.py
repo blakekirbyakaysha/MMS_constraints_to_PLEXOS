@@ -22,7 +22,7 @@ from pathlib import Path
 
 import pandas as pd
 
-import mms_queries as mq
+from lib import mms_queries as mq
 import step4a_locate_projects as s4a
 
 HERE = Path(__file__).resolve().parent

@@ -25,3 +25,6 @@ neopoint_key.txt
 
 # ---- Project-specific large data ----
 cache/
+
+# ---- Local planning files ----
+PLAN_*.md

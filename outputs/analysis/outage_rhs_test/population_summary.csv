@@ -1,0 +1,46 @@
+group,rhs_class,episodes,constraints,bound,bound_2plus_bound_episodes,invoked_hours,binding_hours
+test set,all,0,0,0,0,0,0
+test set,all,1,1948,397,0,322589,4709
+test set,all,2-3,1611,396,187,184651,4228
+test set,all,4-9,1914,573,363,883785,13549
+test set,all,10+,642,313,263,702387,21289
+test set,constant,0,0,0,0,0,0
+test set,constant,1,340,81,0,53406,357
+test set,constant,2-3,266,70,39,33485,793
+test set,constant,4-9,287,135,100,68019,5679
+test set,constant,10+,128,86,79,92955,9838
+test set,dynamic,0,0,0,0,0,0
+test set,dynamic,1,1608,316,0,269183,4352
+test set,dynamic,2-3,1345,326,148,151166,3435
+test set,dynamic,4-9,1627,438,263,815766,7870
+test set,dynamic,10+,514,227,184,609432,11452
+forward book (not excluded),all,0,42,0,0,0,0
+forward book (not excluded),all,1,53,9,0,41557,20
+forward book (not excluded),all,2-3,148,41,11,29358,636
+forward book (not excluded),all,4-9,402,116,67,149118,2083
+forward book (not excluded),all,10+,168,91,80,229130,7434
+forward book (not excluded),constant,0,17,0,0,0,0
+forward book (not excluded),constant,1,14,1,0,4768,0
+forward book (not excluded),constant,2-3,23,7,3,4310,106
+forward book (not excluded),constant,4-9,52,16,8,16243,530
+forward book (not excluded),constant,10+,44,22,21,55806,5132
+forward book (not excluded),dynamic,0,25,0,0,0,0
+forward book (not excluded),dynamic,1,39,8,0,36788,20
+forward book (not excluded),dynamic,2-3,125,34,8,25048,530
+forward book (not excluded),dynamic,4-9,350,100,59,132874,1553
+forward book (not excluded),dynamic,10+,124,69,59,173324,2302
+"forward book, outage-only or no history",all,0,42,0,0,0,0
+"forward book, outage-only or no history",all,1,53,9,0,41557,20
+"forward book, outage-only or no history",all,2-3,148,41,11,29358,636
+"forward book, outage-only or no history",all,4-9,402,116,67,149118,2083
+"forward book, outage-only or no history",all,10+,162,86,76,224107,6733
+"forward book, outage-only or no history",constant,0,17,0,0,0,0
+"forward book, outage-only or no history",constant,1,14,1,0,4768,0
+"forward book, outage-only or no history",constant,2-3,23,7,3,4310,106
+"forward book, outage-only or no history",constant,4-9,52,16,8,16243,530
+"forward book, outage-only or no history",constant,10+,42,20,19,52554,4448
+"forward book, outage-only or no history",dynamic,0,25,0,0,0,0
+"forward book, outage-only or no history",dynamic,1,39,8,0,36788,20
+"forward book, outage-only or no history",dynamic,2-3,125,34,8,25048,530
+"forward book, outage-only or no history",dynamic,4-9,350,100,59,132874,1553
+"forward book, outage-only or no history",dynamic,10+,120,66,57,171553,2285

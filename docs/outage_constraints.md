@@ -38,7 +38,7 @@ Scripts (analysis only; neither writes anything the build uses):
 - `python analysis/outage_checks.py [1] [3]` runs checks 1 and 3 (no argument runs both). About 5 minutes from cache; over an hour cold.
 - `python analysis/outage_check_overlap.py` runs check 2. About 5 minutes from cache; 30-60 minutes cold.
 
-Outputs go to `outputs\outage_checks\`. Downloads are cached in `cache\outages\`, `cache\presence\<window>\` and `cache\binding_intervals\` (gitignored; delete a folder to refresh it). NEOpoint queries are slow and sometimes time out (the code retries). Run with `python -u` and redirect to a log file.
+Outputs go to `outputs\analysis\outage_checks\`. Downloads are cached in `cache\outages\`, `cache\presence\<window>\` and `cache\binding_intervals\` (gitignored; delete a folder to refresh it). NEOpoint queries are slow and sometimes time out (the code retries). Run with `python -u` and redirect to a log file.
 
 Both scripts were checked by an independent code review. The review found real biases in the first versions (for example, check 1 counted outages that had already been withdrawn at T, and check 2 counted the constraint's own sets as lining up with its gaps). These are fixed, and the results below are from the corrected code.
 

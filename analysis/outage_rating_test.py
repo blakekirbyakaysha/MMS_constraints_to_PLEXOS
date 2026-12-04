@@ -54,7 +54,7 @@ ID_CHUNK = 100                  # rating IDs per query
 THREADS = 3
 
 HERE = Path(__file__).resolve().parents[1]
-OUT_DIR = HERE / "outputs" / "outage_rating_test"
+OUT_DIR = HERE / "outputs" / "analysis" / "outage_rating_test"
 CACHE = HERE / "cache" / "outage_rating"     # safe to delete; re-downloaded on demand
 RLE_DIR = CACHE / "rle"
 FIVE = np.timedelta64(5, "m")

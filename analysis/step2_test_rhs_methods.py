@@ -37,7 +37,7 @@ curve bends (the "knee"), not just where flow-cut is lowest.
 Test: 2-fold, alternate ISO weeks. Build the profile on the even weeks and score it on the odd
 weeks, then the other way round, and average the two.
 
-Outputs (outputs\\rhs_method_test\\; old copies go to previous\\<date_time>\\, nothing is overwritten):
+Outputs (outputs\\analysis\\rhs_method_test\\; old copies go to previous\\<date_time>\\, nothing is overwritten):
   scores_by_constraint.csv        one row per constraint x run
   scores_summary.csv              one row per run: medians across constraints, TOTALS (sum across constraints) and win counts
   percentile_tradeoff.csv/.png    one row per (pool method, P): totals of flow-cut and loose-binding hours / MWh
@@ -67,7 +67,7 @@ HERE = Path(__file__).resolve().parents[1]    # repo root (this script is in ana
 # SETTINGS
 # =============================================================================
 SHORTLIST_FILE = HERE / "constraint_shortlist.csv"
-OUT_DIR = HERE / "outputs" / "rhs_method_test"
+OUT_DIR = HERE / "outputs" / "analysis" / "rhs_method_test"
 PERCENTILES = [10, 25, 40, 50, 60, 75, 90]
 POOL_METHODS = ["roll3_hh1", "month_hh", "season_hh", "month_4h"]
 # (pooling method, statistic) pairs to test: every pool method at every P, plus month_hh with the mean as the baseline

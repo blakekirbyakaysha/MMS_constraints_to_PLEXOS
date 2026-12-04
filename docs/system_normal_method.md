@@ -39,7 +39,7 @@ while the constraint really bound) and `binding_ratio` (how often the profile bi
 binding ratio is not 1 but what a perfect RHS scores under the same half-hour scoring: about 0.5 for system normal.
 `step2b_binding_ratio_charts.py` reports that as "perfect RHS" and each P as `vs_perfect`; P40 is 0.88x perfect.
 
-How to read the outputs (`outputs\rhs_method_test\`):
+How to read the outputs (`outputs\analysis\rhs_method_test\`):
 - `percentile_tradeoff.png` (x = total loose-binding hours, y = total flow-cut hours, one line per pooling method):
   pick P near the knee of the curve, not simply where flow-cut is lowest. `percentile_tradeoff.csv` has the numbers.
 - `scores_summary.csv`: medians and totals across constraints.
@@ -61,7 +61,7 @@ on Y1, take the top N, and score on Y2 (`hours_captured`, `mv_captured`, `conges
 favours `mv_capped`, so read the scores together. Result (2026-11-30): keep the `hours` ranker, N = 75; merging
 near-duplicate LHS families was considered and declined.
 
-Outputs (`outputs\ranking_test\`):
+Outputs (`outputs\analysis\ranking_test\`):
 - `backtest_scores.csv`, `coverage_curve.png`.
 - `selections_today.csv`: every method's rank for today.
 - `changes_vs_current.csv`: what each method would add to or drop from the current ticks at N = step1's `TOP_N`.

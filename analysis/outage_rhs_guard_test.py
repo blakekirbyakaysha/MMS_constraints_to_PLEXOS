@@ -37,7 +37,7 @@ Groups: all; flagged (the p40_all profile was more than GUARD_TOL tighter than l
 episodes: the step5a flag); not flagged; stepping (the training RHS has spread (P90-P10)/|median| >= STEP_SPREAD:
 state-dependent constraints); by number of earlier episodes.
 
-Outputs go to outputs\\outage_rhs_guard_test\\ (overwritten each run): summary.csv, by_constraint.csv, rules.png.
+Outputs go to outputs\\analysis\\outage_rhs_guard_test\\ (overwritten each run): summary.csv, by_constraint.csv, rules.png.
 """
 import sys
 from pathlib import Path
@@ -56,7 +56,7 @@ from lib import rhs_methods as rm
 HERE = Path(__file__).resolve().parents[1]
 SHORTLIST_FILE = HERE / "outage_constraint_shortlist.csv"
 HORIZON_FILE = HERE / "outputs" / "outage_sets" / "horizon.csv"
-OUT_DIR = HERE / "outputs" / "outage_rhs_guard_test"
+OUT_DIR = HERE / "outputs" / "analysis" / "outage_rhs_guard_test"
 TOL = 0.10            # a profile within +-10% of the actual RHS is "close"
 GUARD_TOL = 0.10      # the flag / guard threshold (same as step5a's REVIEW_TIGHT_PCT)
 STEP_SPREAD = 0.5     # (P90 - P10) / |median| of the training RHS at or above this = "stepping"

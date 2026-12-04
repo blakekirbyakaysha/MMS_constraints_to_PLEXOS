@@ -45,8 +45,11 @@ issues_ignore.csv                   ┘
 
 lib\          shared code the steps import (NEOpoint queries, RHS maths, PLEXOS row writers, NOS reader, outage RHS rule)
 resources\    static data copied in from elsewhere (see "Refreshing static data")
-outputs\      everything the scripts write; build folders are dated and never overwritten
-docs\         write-ups of the methods and decisions
+outputs\      everything the scripts write. Build outputs: build\, build_ids\, build_outage\, build_outage_ids\
+              (dated folders, never overwritten) and outage_sets\ (step5a working files).
+              Test outputs from the analysis scripts are kept apart in outputs\analysis\
+docs\         write-ups of the methods and decisions, plus the known issues and further-work list
+.claude\skills\   Claude Code skills for running the process
 analysis\     scripts used to choose the methods; not needed to build (see "Analysis scripts")
 shortlist_history\   dated copies of the shortlists, saved before each rerun
 cache\        NEOpoint downloads (gitignored, safe to delete; deleting forces a re-download)
@@ -62,6 +65,49 @@ old\          superseded files kept for reference; nothing reads them
    `neopoint_key.txt` in the repo root. That file is gitignored; never commit it.
 3. Run every script **from the repo root**, e.g. `python step3_build_plexos.py`.
 4. Close the mapping workbook in Excel before running anything.
+
+## End-to-end process (a full refresh)
+
+Do this at every model build. Each step says what to check before moving on. Details of each script are in "How to
+run" below. Times are for a warm cache.
+
+| # | Step | Command | You check |
+|---|---|---|---|
+| 0 | **Preflight** | Setup (below) done; mapping workbook and both shortlists closed in Excel; `git status` clean | Static data is current ("Refreshing static data") |
+| 1 | **Rank system-normal constraints** | `python step1_find_constraints.py` (about 10 min) | `constraint_shortlist.csv`: edit `include` (y = build) |
+| 2 | **New projects** (only if the workbook's new-project list changed) | `python step4a_locate_projects.py`, edit `new_projects_located.csv`, then `python step4b_suggest_proxy_duids.py`, copy accepted proxies into the workbook | See "Reviewing new-project proxies" |
+| 3 | **Build system normal** | `python step3_build_plexos.py` | `issues.csv`, `build_summary.csv` in `outputs\build\<date_time>\` |
+| 4 | **Fix mapping gaps, rebuild** | Edit the workbook or `issues_ignore.csv` ("Fixing common issues"), rerun step 3 | `unmapped DUID` cleared; `built_factor_share` at least 0.9 |
+| 5 | **Read the NOS, set outage RHS** | `python step5a_outage_sets.py` (6 to 11 min; first run about 25) | `outage_constraint_shortlist.csv`: edit `include`; read `outputs\outage_sets\outage_dates_unconfirmed.csv` |
+| 6 | **Review the RHS** (optional but recommended) | `python step5c_plot_rhs_review.py --flagged` | Charts in `outputs\outage_sets\rhs_review\`; look at `tight` and `stepping` rows |
+| 7 | **Build outage** | `python step5b_build_outage.py` | `issues.csv` in `outputs\build_outage\<date_time>\`; fix mapping gaps and rerun it. If it warns the NOS read is old, rerun step 5 first |
+| 8 | **Import into PLEXOS** | "Loading into PLEXOS" | The three outage checks listed there |
+| 9 | **Tidy** | Delete older build folders (keep the latest of each type); commit | `docs\known_issues_and_future_work.md` updated if you found anything new |
+
+Steps 1 to 4 (system normal) only need repeating when you want a fresh 12-month window or the mapping changed. Steps 5
+to 8 (outage) must be repeated at every model build because the NOS changes daily. If a step is interrupted, rerun it:
+every step keeps your edits and writes to a new dated folder.
+
+Known issues, limits and ideas for further work are in
+[docs/known_issues_and_future_work.md](docs/known_issues_and_future_work.md). Claude Code can run much of this
+process for you: see "Claude Code skills" below.
+
+## Claude Code skills
+
+The repo ships four [Claude Code](https://claude.com/claude-code) skills in `.claude\skills\`. They load automatically
+when you open Claude Code in the repo root. Ask in plain words, or type the skill name as a slash command (for example
+`/run-full-build`). They never make the user's decisions (ticking, ignoring issues, accepting proxies) and ask before
+long runs and before committing.
+
+| Skill | What it does | Use it when |
+|---|---|---|
+| `run-full-build` | Walks the end-to-end process above step by step (step1, step3, step5a, step5b), checking each output before moving on, and ends with housekeeping | You want a fresh model build ("rebuild everything", "refresh the constraints") |
+| `resolve-build-issues` | Groups the `issues.csv` from a build by type, says whether each is worth fixing, and lists the decisions in one table (map a DUID, add an `issues_ignore.csv` row, untick a constraint) | A step3 or step5b run reports issues, especially `unmapped DUID` and `CP with no DUID` |
+| `review-outage-rhs` | Reviews the outage shortlist after step5a: method counts, guarded and stepping constraints, unconfirmed outage dates, the step5c charts, equality rows. Lists the decisions already made so they aren't reopened | Before you tick `include` in `outage_constraint_shortlist.csv` and run step5b |
+| `repo-conventions` | Run rules, editing rules and git rules for this repo (run from the repo root, never `python -I`, close Excel files, CRLF in the README, ask before long runs or commits) | Loaded first by the other skills; also useful before any manual change to the code or docs |
+
+To change how a skill behaves, edit its `SKILL.md`. Keep decisions that were settled with the user in
+[docs/known_issues_and_future_work.md](docs/known_issues_and_future_work.md) so the skills and the docs agree.
 
 ## How to run
 
@@ -142,8 +188,8 @@ Rows for new projects have a memo ending in `proxy`. Each build type also keeps 
 
 ## Loading into PLEXOS
 
-1. Use a **fresh** build of each type. (The system-normal build in `outputs\build\` dated 2026-11-18 predates
-   the P40 RHS and the top-75 shortlist; rerun step3 before using it.)
+1. Use a **fresh** build of each type (the latest folder in `outputs\build\` and `outputs\build_outage\`).
+   The outage build goes stale as the NOS changes; rebuild it at every model build.
 2. Make sure the data files `AE Constraint RHS` and `AE Outage Constraint RHS` exist in the model, then import the
    memberships, properties and RHS files from each build folder.
 3. For the outage build, check before relying on it:
@@ -197,8 +243,8 @@ repo root, e.g. `python analysis\step2_test_rhs_methods.py`.
 
 | Script | Question it answered | Write-up | Outputs |
 |---|---|---|---|
-| `step1b_compare_rankings.py` | How should step1 rank constraints, and how many to tick? | [docs/system_normal_method.md](docs/system_normal_method.md) | `outputs\ranking_test\` |
-| `step2_test_rhs_methods.py`, `step2b_binding_ratio_charts.py` | Which pooling and percentile for the system-normal RHS? | [docs/system_normal_method.md](docs/system_normal_method.md) | `outputs\rhs_method_test\` |
-| `outage_checks.py`, `outage_check_overlap.py` | Is the NOS a usable source? Horizon, statuses, overlap with system normal | [docs/outage_constraints.md](docs/outage_constraints.md) | `outputs\outage_checks\` |
-| `outage_rhs_test.py` | How to set the RHS of an outage constraint | [docs/outage_rhs.md](docs/outage_rhs.md) | `outputs\outage_rhs_test\` |
-| `outage_rating_test.py` | Do line ratings improve the outage RHS? | [docs/outage_rhs.md](docs/outage_rhs.md), "Line ratings" | `outputs\outage_rating_test\` |
+| `step1b_compare_rankings.py` | How should step1 rank constraints, and how many to tick? | [docs/system_normal_method.md](docs/system_normal_method.md) | `outputs\analysis\ranking_test\` |
+| `step2_test_rhs_methods.py`, `step2b_binding_ratio_charts.py` | Which pooling and percentile for the system-normal RHS? | [docs/system_normal_method.md](docs/system_normal_method.md) | `outputs\analysis\rhs_method_test\` |
+| `outage_checks.py`, `outage_check_overlap.py` | Is the NOS a usable source? Horizon, statuses, overlap with system normal | [docs/outage_constraints.md](docs/outage_constraints.md) | `outputs\analysis\outage_checks\` |
+| `outage_rhs_test.py` | How to set the RHS of an outage constraint | [docs/outage_rhs.md](docs/outage_rhs.md) | `outputs\analysis\outage_rhs_test\` |
+| `outage_rating_test.py` | Do line ratings improve the outage RHS? | [docs/outage_rhs.md](docs/outage_rhs.md), "Line ratings" | `outputs\analysis\outage_rating_test\` |

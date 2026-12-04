@@ -65,7 +65,7 @@ EPISODE_GAP_DAYS = 3                         # whole days without the constraint
 EPISODE_BUCKETS = [(0, 0, "0"), (1, 1, "1"), (2, 3, "2-3"), (4, 9, "4-9"), (10, 10**9, "10+")]
 
 HERE = Path(__file__).resolve().parents[1]    # repo root (this script is in analysis)
-OUT_DIR = HERE / "outputs" / "outage_rhs_test"
+OUT_DIR = HERE / "outputs" / "analysis" / "outage_rhs_test"
 CACHE = HERE / "cache" / "outage_rhs"       # safe to delete; everything here is re-downloaded on demand
 DAILY_DIR = CACHE / "daily"
 

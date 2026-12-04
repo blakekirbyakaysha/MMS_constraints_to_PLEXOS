@@ -6,7 +6,7 @@
   3. Long PTP rows: is the set really on for the whole outage window?
   (Check 4, PLEXOS mechanics, was settled without a model test: see docs/outage_constraints.md.)
 
-Usage (from the repo root): python analysis/outage_checks.py [1] [3]   (no argument runs both). Outputs go to outputs\\outage_checks\\.
+Usage (from the repo root): python analysis/outage_checks.py [1] [3]   (no argument runs both). Outputs go to outputs\\analysis\\outage_checks\\.
 Outage downloads are cached in cache\\outages\\ (delete to refresh).
 """
 import sys
@@ -25,7 +25,7 @@ from step1_find_constraints import EXCLUDE_ID_PATTERNS, SYSTEM_NORMAL_ID_PATTERN
 # SETTINGS
 # =============================================================================
 HERE = Path(__file__).resolve().parents[1]    # repo root (this script is in analysis)
-OUT_DIR = HERE / "outputs" / "outage_checks"
+OUT_DIR = HERE / "outputs" / "analysis" / "outage_checks"
 CACHE = HERE / "cache" / "outages"
 HISTORY_START = "2025-01-01"          # outages starting from here are read (chains can start earlier)
 BACKTEST_START = "2025-06-01"         # first T; binding data is read from here

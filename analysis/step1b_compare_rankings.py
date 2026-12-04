@@ -28,7 +28,7 @@ constraints can't be picked by any method); unreachable_share is the Y2 hours fr
 
 LHS terms are the current (latest) version of each constraint, used for both years.
 
-Outputs in outputs\\ranking_test\\ (old copies go to previous\\<date_time>\\):
+Outputs in outputs\\analysis\\ranking_test\\ (old copies go to previous\\<date_time>\\):
   backtest_scores.csv, coverage_curve.png, selections_today.csv, changes_vs_current.csv,
   near_duplicate_groups.csv / near_duplicate_pairs.csv, lhs_families.csv / lhs_similar_pairs.csv (Y2: constraints
   with near-identical LHS, whatever their timing), asset_constraints.csv (only if ASSET_DUIDS is set), run_info.txt
@@ -64,7 +64,7 @@ CHANGES_N = s1.TOP_N      # N used for changes_vs_current.csv (step1's pre-tick 
 LOW_MAPPED = 0.8         # mapped_share below this counts as "low mapped"
 
 HERE = Path(__file__).resolve().parents[1]    # repo root (this script is in analysis)
-OUT_DIR = HERE / "outputs" / "ranking_test"
+OUT_DIR = HERE / "outputs" / "analysis" / "ranking_test"
 INTERVAL_H = 5 / 60
 DAYS_PER_MONTH = 365.25 / 12
 REGION_BY_PREFIX = {"N": "NSW1", "Q": "QLD1", "V": "VIC1", "S": "SA1", "T": "TAS1"}

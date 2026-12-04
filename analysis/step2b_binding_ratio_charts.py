@@ -22,7 +22,7 @@ half-hour MEAN flow with the limit while actual binding counts a half-hour if AN
 and flow move within the half-hour. Per 5-minute interval the perfect ratio is about 1, which confirms the cause. So
 compare each P with the perfect-RHS line ("vs_perfect" = implied hours / the perfect RHS's implied hours).
 
-Outputs go to outputs\\rhs_method_test\\binding_ratio\\ (overwritten each run):
+Outputs go to outputs\\analysis\\rhs_method_test\\binding_ratio\\ (overwritten each run):
   1_ratio_by_time_of_day.png   binding hours by half-hour (actual vs implied), and the ratio by half-hour
   2_ratio_heatmap_month_hh.png binding ratio for each month x half-hour cell, P50
   3_implied_vs_actual.png      per constraint: implied vs actual binding hours, one panel per P
@@ -53,7 +53,7 @@ HERE = Path(__file__).resolve().parents[1]    # repo root (this script is in ana
 # SETTINGS
 # =============================================================================
 SHORTLIST_FILE = HERE / "constraint_shortlist.csv"
-OUT_DIR = HERE / "outputs" / "rhs_method_test" / "binding_ratio"
+OUT_DIR = HERE / "outputs" / "analysis" / "rhs_method_test" / "binding_ratio"
 METHOD = "roll3_hh1"
 PS = [25, 40, 50, 60, 75]
 LINE_PS = [25, 50, 75]                       # drawn as lines (three colours keep them distinguishable)

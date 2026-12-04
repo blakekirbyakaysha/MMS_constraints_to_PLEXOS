@@ -23,7 +23,7 @@ Method
 Known data quirk: some GENCONSETINVOKE rows are open-ended (end year 9999) although the set has really ended. The
 model then says "on" when it isn't. Columns *_open_ended show how much of each result rests on such rows.
 
-Outputs: outputs\\outage_checks\\check2_by_constraint.csv, check2_residual_episodes.csv.
+Outputs: outputs\\analysis\\outage_checks\\check2_by_constraint.csv, check2_residual_episodes.csv.
 Cache: cache\\outages\\ (population, set tables), cache\\presence\\ (real presence per constraint), delete to refresh.
 """
 import hashlib

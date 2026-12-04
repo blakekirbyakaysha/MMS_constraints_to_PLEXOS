@@ -66,7 +66,7 @@ G, U and B are structure, not data. So for the build, a formula made only of C, 
 
 ## How the tests work
 
-Script: `analysis/outage_rhs_test.py`, run by stage (see "Re-running" below). Outputs are in `outputs\outage_rhs_test\`.
+Script: `analysis/outage_rhs_test.py`, run by stage (see "Re-running" below). Outputs are in `outputs\analysis\outage_rhs_test\`.
 
 **Hold one episode out.**
 - For each tested constraint, hold out one episode at a time.
@@ -193,7 +193,7 @@ Reading:
 
 ## Line ratings
 
-Added 2026-12-03 after a colleague suggested using AEMO's line ratings. Script: `analysis/outage_rating_test.py`; outputs in `outputs\outage_rating_test\`. Build: `rating_profile` in `lib/outage_rhs.py`, called by step5a.
+Added 2026-12-03 after a colleague suggested using AEMO's line ratings. Script: `analysis/outage_rating_test.py`; outputs in `outputs\analysis\outage_rating_test\`. Build: `rating_profile` in `lib/outage_rhs.py`, called by step5a.
 
 ### What it does
 
@@ -344,7 +344,7 @@ All were fixed. One fix had to be corrected along the way: an RHS of 0.001 (a un
 
 ## Re-running
 
-`python -u analysis/outage_rhs_test.py <stage> [<stage> ...] > outputs/outage_rhs_test/<stage>.log 2>&1`. Run the longer stages in the background. They use 6 of 8 cores.
+`python -u analysis/outage_rhs_test.py <stage> [<stage> ...] > outputs/analysis/outage_rhs_test/<stage>.log 2>&1`. Run the longer stages in the background. They use 6 of 8 cores.
 
 | Stage | What it does | Time |
 |---|---|---|

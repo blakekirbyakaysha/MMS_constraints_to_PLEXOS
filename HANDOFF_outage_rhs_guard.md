@@ -1,45 +1,25 @@
 # Handoff: apply the method 2 guard to line-rating constraints (written 2026-12-04)
 
-For a fresh session. Branch `outage-constraints`. **Nothing from 2026-12-04 is committed** (see "State of the repo").
+For a fresh session. Branch `outage-constraints`. Guard work committed and pushed (9409a44).
 
-## The task (Blake chose "option 1")
+## Status (updated 2026-12-04, later)
 
-Apply the existing method 2 guard to the "2 own_history + rating" constraints, so that where the built RHS is more than
-10% tighter than the most recent episode, it is raised to the looser of the built profile and the last episode's profile.
+**Done and pushed (9409a44):** the method 2 guard now also covers "2 own_history + rating" constraints (untested in the
+backtest). V>>X5_WBBA_KGBE and V>>DBT_DDTX3_DDTX are `rhs_guarded = looser`; DDTX3's December RHS no longer sits 600 MW below
+January. step5a run: 59 guarded, 22 on P75, 232 ticked.
 
-Why: the guard and the stepping rule currently skip rating constraints (the backtest never replayed the rating
-adjustment). Two ticked rating constraints are flagged `tight` and look wrong on `outputs/outage_sets/rhs_review/page_3.png`:
+**step5b run 2026-12-04** -> `outputs/build_outage/2026-12-04_1313` (232 constraints, 60 issues: 31 "CP with no DUID", 29
+"unmapped DUID"; only `Q_LCWF1_ZERO` has built_factor_share < 0.9). The issues are mapping gaps (WILLBES1, HEZ1, NCLB1C, PIBESS1,
+VMWF1F/2F, AJRB1M/3M, SHPUMP, LCWF1 and others), not RHS problems. Not yet committed.
 
-| Constraint | Built vs last episode | Cause (found 2026-12-04) |
-|---|---|---|
-| V>>DBT_DDTX3_DDTX | 52% tighter (Dec built RHS about 350 to 740 MW, last episode about 1,000 to 1,340 MW) | The rating (VRAT20_DD_TX_H3, factor 3.418) is 240 MW in the early history (Dec 2024 to mid-2025) and 400 MW from Aug 2025: a step change, not seasonal. The rating is also only published while the constraint is in dispatch, so the calendar-month averages rest on few days. December's average comes only from the 240 era (820 MW), January's from the 400 era (1,367 MW). January looks right; December and February do not. |
-| V>>X5_WBBA_KGBE | 23% tighter (built about 610 to 690 MW, plain P40 about 740 to 820 MW, recent episodes 800 to 950 MW) | Formula change on 2026-10-12: rating factor 1.153 to 1.029, but the RHS level barely moved (the other terms shifted by about +125 MW). Past residuals are computed with each version's own factor, so they understate the new formula by about 90 to 100 MW. |
+**Flagged charts reviewed (pages 1-4).** Nothing needing a fix. Notes: V::N_LTWG_S2 / V2 under P75 jump to about 3,000 MW
+at half-hours 29-33 (history about 500), loose, accepted; V::N_HWSM_Q2 is mostly switched off.
 
-Only these two of about 190 rating constraints are flagged `tight`, so the effect is narrow.
+## Decisions by Blake (2026-12-04, do not re-litigate)
 
-## How to do it
-
-1. `step5a_outage_sets.py`, block "# 4b. Method 2 guard" (search `GUARD`). The condition is
-   `GUARD and r.get("rhs_method") == 2 and not r["rhs_rating"] and sense != "=" and g in last_prof and vs_last[g] > REVIEW_TIGHT`.
-   Drop `not r["rhs_rating"]`. Rating profiles are 12 x 48 (one row per month), and the existing line
-   `profiles[g] = loose(profiles[g], last_prof[g][None, :])` already broadcasts, so no other change is needed there.
-   The trigger uses `vs_last[g]`, computed from the horizon's first month (`profiles[g][first_m]`). For DDTX3 the first month
-   (December) is the bad one, so that works; decide whether to trigger on the worst horizon month instead.
-2. Keep `rhs_guarded = looser` and the `rhs_note` text. Check that `rhs_method` still reads "2 own_history + rating".
-3. Docs: [docs/outage_rhs.md](docs/outage_rhs.md), section "Review flags". Remove or rewrite the sentence saying the two
-   flagged rating constraints (V>>X5_WBBA_KGBE, V>>DBT_DDTX3_DDTX) are not guarded, and say the guard now covers rating
-   constraints **untested** (the backtest `analysis/outage_rhs_guard_test.py` only covers plain method 2). Update the guard
-   count line and the README bullet if needed.
-4. Run `python step5a_outage_sets.py` (7 to 11 minutes; run it in the background). Then
-   `python step5c_plot_rhs_review.py --flagged` and read `page_3.png`.
-
-## How to check it worked
-
-- `rhs_guarded = looser` for both constraints in `outage_constraint_shortlist.csv`; `vs_last_pct` stays at its pre-guard value (23.2 and 52.1).
-- On the charts the built RHS should sit at or above the last episode (black line) for both. DDTX3's December line should
-  no longer be 600 MW below January's.
-- Ticked count should stay at 232 (check `can_bind` is still `y` for both).
-- Optional: extend the backtest to rating constraints (replay `orhs.rating_profile` on earlier episodes only). Not needed to ship.
+- Q_2+1_R2/R3/R4 families: leave in the loose state (guard result); no override file. Better loose than over-constrained.
+- S_PPT+SNPT+BLVR_220 and V::N_HWSM_V1 stay unticked.
+- The end-to-end run is being done through this process; no separate resume.
 
 ## Follow-up (not done): fix the root causes (Blake's "option 2")
 
@@ -70,11 +50,9 @@ Run `git status` first. The mapping workbook, `constraint_shortlist.csv` and `ou
 
 ## Still open
 
-- **Q_2+1_R2 / R3 / R4 families (about 45 constraints):** their limit depends on unit status (100/80/25/15/1% steps). The guard puts the RHS at the last episode's level, which for R4 is the loosest state (100% of capacity). That may understate real far-north Queensland limits during an outage that puts the units in a more restricted state. The backtest cannot say which state an outage will produce: needs Blake's decision per outage window (the "override file" idea: one persistent file read by step5a, like `issues_ignore.csv`).
-- **Unticked by P75:** `S_PPT+SNPT+BLVR_220` and `V::N_HWSM_V1` are now switched off in every half-hour, so `can_bind` is blank and they are unticked. Blake can tick them to build them as "no limit".
-- **Partly switched off, look odd on the charts:** `V::N_HWSM_V2` and `V::N_HWSM_Q2` (page 1 and 3 of the flagged charts).
-- Review pages 2 to 4 of the flagged charts for anything else odd (only pages 1 and 3 have been looked at closely).
-- **step5b not run yet** (builds the outage constraints from the shortlist). Then review step5b's `issues.csv`. The end-to-end run (`PLAN_end_to_end_run.md`) is otherwise paused at step 5.
+- Map the DUIDs in step5b's `issues.csv` (workbook `DUID PLEXOS mapping with BESS.xlsx`), then rerun step5b.
+- Commit the step5b output and Blake's mapping / step3 changes (kept out of 9409a44).
+- Optional: fix the rating root causes (below).
 
 ## Environment notes
 

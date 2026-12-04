@@ -1,0 +1,40 @@
+GENCONID,issue,term_id,factor,detail
+N^^N_NIL_WGLT,CP with no DUID,VH021H,0.19,
+N^^N_NIL_WGLT,unmapped DUID,HREPSF1,0.19,connection point VH022H
+N>>NIL_964_84_S,unmapped DUID,CABESSA1,0.566,connection point NCLA1C
+N>>NIL_964_84_S,CP with no DUID,NCLB1C,0.566,
+V^^V_NIL_KGTS,CP with no DUID,VH021H,0.186,
+V^^V_NIL_KGTS,unmapped DUID,HREPSF1,0.186,connection point VH022H
+L_PEC_NIL,RHS history covers few months,,,"WARNING: this constraint has RHS data in only 2 of 12 months (months [11, 12]). The other months are copies of the nearest month with data, so they are a guess, not history. Check the constraint is still in use (it may have been a temporary or replaced constraint) and is wanted for the whole year."
+L_PEC_NIL,RHS months filled,,,384 of 576 cells copied from the nearest month
+V::N_NIL_V2,CP with no DUID,VMWF1F,-0.432,
+V::N_NIL_V2,CP with no DUID,VMWF2F,-0.432,
+V::N_NIL_V2,unmapped DUID,PIBESS1,-0.432,connection point VMWT12
+N>NIL_MORTX_LV,RHS months filled,,,48 of 576 cells copied from the nearest month
+N>NIL_MLTX_LV,RHS months filled,,,96 of 576 cells copied from the nearest month
+N>>NIL_33_34,unmapped DUID,CABESSA1,-0.976,connection point NCLA1C
+N>>NIL_33_34,CP with no DUID,NCLB1C,-0.976,
+N>>NIL_33_34,unmapped DUID,ERB02,-0.309,connection point NER21E
+N>>NIL_33_34,unmapped DUID,HEZ1,-0.39,connection point NNEE1H
+V>>NIL_MLGT_MLGT,CP with no DUID,VH021H,0.711,
+V>>NIL_MLGT_MLGT,unmapped DUID,HREPSF1,0.711,connection point VH022H
+N^^N_NIL_LTWG,RHS history covers few months,,,"WARNING: this constraint has RHS data in only 2 of 12 months (months [11, 12]). The other months are copies of the nearest month with data, so they are a guess, not history. Check the constraint is still in use (it may have been a temporary or replaced constraint) and is wanted for the whole year."
+N^^N_NIL_LTWG,RHS months filled,,,384 of 576 cells copied from the nearest month
+N^^N_NIL_LTWG,CP with no DUID,VH021H,-0.19,
+N^^N_NIL_LTWG,unmapped DUID,HREPSF1,-0.19,connection point VH022H
+V::N_NIL_O2,CP with no DUID,VMWF1F,-0.358,
+V::N_NIL_O2,CP with no DUID,VMWF2F,-0.358,
+V::N_NIL_O2,unmapped DUID,PIBESS1,-0.358,connection point VMWT12
+V::N_NIL_V1,CP with no DUID,VMWF1F,-0.432,
+V::N_NIL_V1,CP with no DUID,VMWF2F,-0.432,
+V::N_NIL_V1,unmapped DUID,PIBESS1,-0.432,connection point VMWT12
+N>NIL_94T_72,RHS history covers few months,,,"WARNING: this constraint has RHS data in only 5 of 12 months (months [8, 9, 10, 11, 12]). The other months are copies of the nearest month with data, so they are a guess, not history. Check the constraint is still in use (it may have been a temporary or replaced constraint) and is wanted for the whole year."
+N>NIL_94T_72,RHS months filled,,,240 of 576 cells copied from the nearest month
+V>>NIL_ELML_BAML2,CP with no DUID,VH021H,0.532,
+V>>NIL_ELML_BAML2,unmapped DUID,HREPSF1,0.532,connection point VH022H
+S>>NIL_TWPA_TPRS,unmapped DUID,MANNSF2,-0.169,connection point SMAE1M
+Q_NIL_STRGTH_CKWF,RHS months filled,,,144 of 576 cells copied from the nearest month
+N>>NIL_BUTX_BUTX_LV,RHS history covers few months,,,"WARNING: this constraint has RHS data in only 2 of 12 months (months [11, 12]). The other months are copies of the nearest month with data, so they are a guess, not history. Check the constraint is still in use (it may have been a temporary or replaced constraint) and is wanted for the whole year."
+N>>NIL_BUTX_BUTX_LV,RHS months filled,,,384 of 576 cells copied from the nearest month
+V>>NIL_WBBA_KGBE,CP with no DUID,VH021H,0.794,
+V>>NIL_WBBA_KGBE,unmapped DUID,HREPSF1,0.794,connection point VH022H
